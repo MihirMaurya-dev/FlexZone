@@ -1,0 +1,266 @@
+/* =========================================================
+   WellCore Editorial Landing & Support/Legal Pages
+   ========================================================= */
+
+.landing-shell {
+    background: var(--bg);
+}
+
+.hero-section {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 40px 24px 56px;
+}
+
+.hero-stage {
+    position: relative;
+    border-radius: var(--radius-xl);
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    background: #0A0B0F;
+    min-height: 560px;
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    align-items: center;
+    gap: 32px;
+    padding: 56px 52px;
+}
+
+.hero-bg-photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: right center;
+    opacity: 0.42;
+    pointer-events: none;
+}
+
+.hero-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(95deg, #0A0B0F 34%, rgba(10, 11, 15, 0.78) 66%, rgba(10, 11, 15, 0.35) 100%);
+    pointer-events: none;
+}
+
+.hero-copy {
+    position: relative;
+    z-index: 2;
+    color: #F4F6FA;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.hero-headline {
+    font-family: var(--font-display);
+    font-size: clamp(3rem, 6vw, 5.2rem);
+    font-weight: 800;
+    line-height: 0.92;
+    text-transform: uppercase;
+    letter-spacing: -0.02em;
+}
+
+.hero-headline span {
+    color: #C8F135;
+}
+
+.hero-lead {
+    font-size: 1.08rem;
+    color: #B4BCCF;
+    max-width: 500px;
+}
+
+.hero-cta-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.hero-metrics {
+    display: flex;
+    gap: 28px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    flex-wrap: wrap;
+}
+
+.hero-metric-val {
+    font-family: var(--font-display);
+    font-size: 1.9rem;
+    font-weight: 700;
+    color: #F4F6FA;
+}
+
+.hero-metric-lbl {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #9AA2B8;
+}
+
+/* Kinetic HUD Preview Card inside Hero */
+.hero-hud-card {
+    position: relative;
+    z-index: 2;
+    background: rgba(16, 19, 27, 0.88);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: var(--radius-lg);
+    padding: 22px;
+    color: #F4F6FA;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 420px;
+    justify-self: end;
+    width: 100%;
+}
+
+.hud-preview-svg {
+    height: 150px;
+    background: rgba(10, 11, 15, 0.75);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-md);
+    padding: 8px;
+}
+
+.hud-preview-bars {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    align-items: end;
+    gap: 8px;
+    height: 62px;
+    padding-top: 8px;
+}
+
+.hud-bar {
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.12);
+    height: var(--h, 40%);
+}
+
+.hud-bar.active {
+    background: #C8F135;
+}
+
+/* WellCore Bento Showcase */
+.section-wrap {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 40px 24px;
+}
+
+.section-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+}
+
+.feature-photo-card {
+    position: relative;
+    overflow: hidden;
+    min-height: 290px;
+    justify-content: flex-end;
+    background: #0A0B0F;
+    color: #F4F6FA;
+}
+
+.feature-photo-card img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.5;
+}
+
+.feature-photo-card .feature-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 20%, rgba(10, 11, 15, 0.94) 90%);
+}
+
+.feature-photo-card > .feature-content {
+    position: relative;
+    z-index: 2;
+}
+
+/* Info / Legal / Support Pages */
+.editorial-container {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 40px 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+}
+
+.faq-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.faq-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+.faq-trigger {
+    width: 100%;
+    text-align: left;
+    padding: 18px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    font-weight: 600;
+    font-size: 1rem;
+}
+
+.faq-trigger:hover {
+    background: var(--surface-2);
+}
+
+.faq-trigger i {
+    transition: transform 0.18s ease;
+    color: var(--accent-text);
+}
+
+.faq-item.is-open .faq-trigger i {
+    transform: rotate(180deg);
+}
+
+.faq-panel {
+    padding: 0 20px 18px;
+    color: var(--text-muted);
+    font-size: 0.94rem;
+    display: none;
+}
+
+.faq-item.is-open .faq-panel {
+    display: block;
+}
+
+@media (max-width: 900px) {
+    .hero-stage {
+        grid-template-columns: 1fr;
+        padding: 36px 24px;
+        min-height: auto;
+    }
+    .hero-hud-card {
+        justify-self: stretch;
+        max-width: none;
+    }
+}

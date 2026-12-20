@@ -1,0 +1,200 @@
+/* =========================================================
+   Analytics, Progress, Leaderboard Podium & Profile Garage
+   ========================================================= */
+
+/* Podium for Leaderboard */
+.podium-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    align-items: end;
+}
+
+.podium-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.podium-card.rank-1 {
+    border-color: rgba(var(--accent-rgb), 0.55);
+    background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.14), var(--surface));
+    padding-top: 28px;
+}
+
+.podium-avatar {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--border-strong);
+}
+
+.podium-card.rank-1 .podium-avatar {
+    width: 64px;
+    height: 64px;
+    border-color: var(--accent);
+}
+
+/* Progress Photo Uploads & Timeline */
+.photo-upload-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.photo-drop-btn {
+    border: 1.5px dashed var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 16px 10px;
+    background: var(--bg-elevated);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.photo-drop-btn:hover,
+.photo-drop-btn.has-file {
+    border-color: var(--accent);
+    color: var(--accent-text);
+}
+
+.timeline-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.timeline-entry {
+    padding: 16px;
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.timeline-thumbs {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.timeline-thumb-btn {
+    width: 82px;
+    height: 82px;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+}
+
+.timeline-thumb-btn img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Profile Layout */
+.profile-header-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.profile-identity {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    min-width: 0;
+}
+
+.profile-identity > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.avatar-wrap {
+    position: relative;
+    width: 84px;
+    height: 84px;
+    flex-shrink: 0;
+}
+
+.avatar-img {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--accent);
+}
+
+.avatar-edit-btn {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-ink);
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--surface);
+}
+
+.profile-anchor-nav {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.badge-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 12px;
+}
+
+.badge-card {
+    padding: 16px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    opacity: 0.48;
+}
+
+.badge-card.unlocked {
+    opacity: 1;
+    border-color: rgba(var(--accent-rgb), 0.45);
+    background: linear-gradient(145deg, rgba(var(--accent-rgb), 0.1), var(--bg-elevated));
+}
+
+.badge-card i {
+    font-size: 1.6rem;
+    color: var(--accent-text);
+}
+
+@media (max-width: 680px) {
+    .podium-grid {
+        grid-template-columns: 1fr;
+    }
+    .photo-upload-grid {
+        grid-template-columns: 1fr;
+    }
+}

@@ -1,42 +1,40 @@
 <?php
+declare(strict_types=1);
+
 define('FLEXZONE_APP', true);
 require_once '../../config/db_connection.php';
 
 $conn = getVerifiedConnection();
-$userId = getRequiredUserId();
+$userId = getRequiredUserId(['GET']);
 
 try {
-    $sql = "SELECT height_cm, weight_kg, dob, fitness_goal, created_at, hydration_data, challenge_data FROM users WHERE id = ? LIMIT 1";
+    $sql = "SELECT id, username, avatar, height_cm, weight_kg, dob, fitness_goal, activity_level,
+                   streak_current, streak_max, settings, garage, privacy_settings, hydration_data, challenge_data
+            FROM users WHERE id = ? LIMIT 1";
     $stmt = $conn->prepare($sql);
-    
-    if ($stmt === false) {
-        throw new Exception("Prepare failed: " . $conn->error);
-    }
-
-    $stmt->bind_param("i", $userId);
+    $stmt->bind_param('i', $userId);
     $stmt->execute();
-    $result = $stmt->get_result();
-
-    if ($result->num_rows === 0) {
-        $stmt->close();
-        sendJsonResponse('error', null, 'Profile not found');
-    }
-
-    $profile = $result->fetch_assoc();
+    $profile = $stmt->get_result()->fetch_assoc();
     $stmt->close();
 
-    $profile['height_cm'] = $profile['height_cm'] ? (float)$profile['height_cm'] : null;
-    $profile['weight_kg'] = $profile['weight_kg'] ? (float)$profile['weight_kg'] : null;
-    $profile['dob'] = $profile['dob'] ?: null;
+    if (!$profile) {
+        sendJsonResponse('error', null, 'Profile not found', 404);
+    }
+
+    $profile['id'] = (int)$profile['id'];
+    $profile['height_cm'] = $profile['height_cm'] !== null ? (float)$profile['height_cm'] : null;
+    $profile['weight_kg'] = $profile['weight_kg'] !== null ? (float)$profile['weight_kg'] : null;
+    $profile['streak_current'] = (int)$profile['streak_current'];
+    $profile['streak_max'] = (int)$profile['streak_max'];
+    $profile['avatar'] = $profile['avatar'] ?: 'default_avatar.png';
+    $profile['settings'] = decodeJsonColumn($profile['settings'] ?? null, ['units' => 'kg', 'theme' => 'dark', 'reminder_days' => 3]);
+    $profile['garage'] = decodeJsonColumn($profile['garage'] ?? null, []);
+    $profile['privacy_settings'] = decodeJsonColumn($profile['privacy_settings'] ?? null, ['show_on_leaderboard' => true, 'share_stats' => false]);
+    $profile['hydration_data'] = decodeJsonColumn($profile['hydration_data'] ?? null, null);
+    $profile['challenge_data'] = decodeJsonColumn($profile['challenge_data'] ?? null, null);
 
     sendJsonResponse('success', ['profile' => $profile]);
-
-} catch (Exception $e) {
-    error_log("Get profile error: " . $e->getMessage());
-    sendJsonResponse('error', null, 'Failed to retrieve profile');
-} finally {
-    if (isset($conn)) {
-        $conn->close();
-    }
+} catch (Throwable $e) {
+    error_log('Get profile error: ' . $e->getMessage());
+    sendJsonResponse('error', null, 'Failed to retrieve profile', 500);
 }
-?>

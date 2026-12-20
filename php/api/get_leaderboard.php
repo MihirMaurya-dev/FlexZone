@@ -1,106 +1,101 @@
 <?php
+declare(strict_types=1);
+
 define('FLEXZONE_APP', true);
 require_once '../config/db_connection.php';
 
 $conn = getVerifiedConnection();
-$limit = isset($_GET['limit']) ? max(1, min(100, sanitizeInput($_GET['limit'], 'int'))) : 50;
-$timeFrame = isset($_GET['timeframe']) ? sanitizeInput($_GET['timeframe']) : 'all_time';
+requireApiAuth(['GET'], false);
 
-$dateConditionWl = "";
-$dateConditionLog = "";
-
-switch ($timeFrame) {
-    case 'week':
-        $dateConditionWl = " AND wl.log_date >= DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY)";
-        $dateConditionLog = " AND log_date >= DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY)";
-        break;
-    case 'month':
-        $dateConditionWl = " AND wl.log_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')";
-        $dateConditionLog = " AND log_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')";
-        break;
-    case 'year':
-        $dateConditionWl = " AND wl.log_date >= DATE_FORMAT(CURDATE(), '%Y-01-01')";
-        $dateConditionLog = " AND log_date >= DATE_FORMAT(CURDATE(), '%Y-01-01')";
-        break;
-    case 'all_time':
-    default:
-        break;
+$limit = validateInt($_GET['limit'] ?? 50, 1, 100);
+if ($limit === null) {
+    sendJsonResponse('error', null, 'Limit must be an integer between 1 and 100', 400);
 }
 
+$timeFrame = validateEnum($_GET['timeframe'] ?? 'all_time', ['week', 'month', 'year', 'all_time']);
+if ($timeFrame === null) {
+    sendJsonResponse('error', null, 'Invalid timeframe', 400);
+}
+
+$dateCondition = match ($timeFrame) {
+    'week' => " AND wl.log_date >= DATE_SUB(UTC_DATE(), INTERVAL WEEKDAY(UTC_DATE()) DAY)",
+    'month' => " AND wl.log_date >= DATE_FORMAT(UTC_DATE(), '%Y-%m-01')",
+    'year' => " AND wl.log_date >= DATE_FORMAT(UTC_DATE(), '%Y-01-01')",
+    default => '',
+};
+
 try {
-    $sql = "SELECT 
+    $sql = "SELECT
+                u.id,
                 u.username,
+                u.avatar,
+                u.privacy_settings,
                 SUM(wl.duration_seconds) AS total_duration,
                 COUNT(wl.log_id) AS total_workouts,
                 SUM(wl.calories_burned) AS total_calories
             FROM users u
             INNER JOIN workout_log wl ON u.id = wl.user_id
-            WHERE wl.duration_seconds > 0" . $dateConditionWl . "
-            GROUP BY u.id, u.username
+            WHERE wl.duration_seconds > 0{$dateCondition}
+            GROUP BY u.id, u.username, u.avatar, u.privacy_settings
             HAVING total_duration > 0
-            ORDER BY total_duration DESC
-            LIMIT ?";
-            
+            ORDER BY total_duration DESC, total_workouts DESC, u.id ASC";
+
     $stmt = $conn->prepare($sql);
-    if ($stmt === false) {
-        throw new Exception("Prepare failed: " . $conn->error);
-    }
-    $stmt->bind_param("i", $limit);
     $stmt->execute();
-    $result = $stmt->get_result();
-    $leaderboard = [];
-    $rank = 1;
-    while ($row = $result->fetch_assoc()) {
-        $leaderboard[] = [
-            'rank' => $rank++,
-            'username' => $row['username'],
-            'total_duration' => (int)$row['total_duration'],
-            'total_workouts' => (int)$row['total_workouts'],
-            'total_calories' => (int)$row['total_calories']
-        ];
-    }
-    $stmt->close();
-    
+    $res = $stmt->get_result();
+
+    $rankedAll = [];
+    $currentUserId = getCurrentUserId();
     $userRank = null;
-    if (isLoggedIn()) {
-        $userId = getCurrentUserId();
-        $rankSql = "SELECT COUNT(*) + 1 as user_rank
-                    FROM (
-                        SELECT u.id, SUM(wl.duration_seconds) AS total_duration
-                        FROM users u
-                        INNER JOIN workout_log wl ON u.id = wl.user_id
-                        WHERE wl.duration_seconds > 0" . $dateConditionWl . "
-                        GROUP BY u.id
-                        HAVING total_duration > (
-                            SELECT COALESCE(SUM(duration_seconds), 0)
-                            FROM workout_log
-                            WHERE user_id = ?" . $dateConditionLog . "
-                        )
-                    ) as ranked_users";
-                    
-        $rankStmt = $conn->prepare($rankSql);
-        if ($rankStmt !== false) {
-            $rankStmt->bind_param("i", $userId);
-            $rankStmt->execute();
-            $rankResult = $rankStmt->get_result();
-            if ($rankData = $rankResult->fetch_assoc()) {
-                $userRank = (int)$rankData['user_rank'];
+    $userHidden = false;
+
+    $rank = 0;
+    $prevDuration = null;
+    $position = 0;
+
+    while ($row = $res->fetch_assoc()) {
+        $privacy = decodeJsonColumn($row['privacy_settings'] ?? null, ['show_on_leaderboard' => true]);
+        $visible = !is_array($privacy) || ($privacy['show_on_leaderboard'] ?? true) !== false;
+
+        if (!$visible) {
+            if ($currentUserId !== null && (int)$row['id'] === $currentUserId) {
+                $userHidden = true;
             }
-            $rankStmt->close();
+            continue;
+        }
+
+        $position++;
+        $dur = (int)$row['total_duration'];
+        if ($prevDuration === null || $dur < $prevDuration) {
+            $rank = $position;
+            $prevDuration = $dur;
+        }
+
+        if ($currentUserId !== null && (int)$row['id'] === $currentUserId) {
+            $userRank = $rank;
+        }
+
+        if (count($rankedAll) < $limit) {
+            $rankedAll[] = [
+                'rank' => $rank,
+                'username' => (string)$row['username'],
+                'avatar' => (string)($row['avatar'] ?: 'default_avatar.png'),
+                'total_duration' => $dur,
+                'total_workouts' => (int)$row['total_workouts'],
+                'total_calories' => round((float)$row['total_calories'], 1),
+                'is_current_user' => ($currentUserId !== null && (int)$row['id'] === $currentUserId),
+            ];
         }
     }
-    
+    $stmt->close();
+
     sendJsonResponse('success', [
-        'leaderboard' => $leaderboard,
+        'leaderboard' => $rankedAll,
         'timeframe' => $timeFrame,
-        'user_rank' => $userRank
+        'user_rank' => $userRank,
+        'user_hidden' => $userHidden,
     ]);
-} catch (Exception $e) {
-    error_log("Get leaderboard error: " . $e->getMessage());
-    sendJsonResponse('error', null, 'Failed to retrieve leaderboard');
-} finally {
-    if (isset($conn)) {
-        $conn->close();
-    }
+} catch (Throwable $e) {
+    error_log('Get leaderboard error: ' . $e->getMessage());
+    sendJsonResponse('error', null, 'Failed to retrieve leaderboard', 500);
 }
-?>

@@ -1,89 +1,118 @@
-let currentSlide = 0;
-const sliderWrapper = document.getElementById('sliderWrapper');
-const slides = document.querySelectorAll('.slide');
-const dots = document.querySelectorAll('.dot');
+import { apiFetch, setCsrfToken } from './core/api.js';
 
-function updateSlider() {
-    if (sliderWrapper) {
-        sliderWrapper.style.transform = `translateX(-${currentSlide * 50}%)`;
+document.addEventListener('DOMContentLoaded', () => {
+    const loginView = document.getElementById('login-view');
+    const registerView = document.getElementById('register-view');
+    const alertBox = document.getElementById('auth-alert');
+    const tabBtns = document.querySelectorAll('[data-auth-tab]');
+
+    function showAlert(msg, type = 'error') {
+        if (!alertBox) return;
+        alertBox.textContent = msg;
+        alertBox.className = `auth-alert is-visible is-${type}`;
     }
-    if (slides) {
-        slides.forEach((slide, index) => {
-            slide.classList.toggle('active', index === currentSlide);
+
+    function clearAlert() {
+        if (!alertBox) return;
+        alertBox.textContent = '';
+        alertBox.className = 'auth-alert';
+    }
+
+    function switchMode(mode) {
+        const isReg = mode === 'register';
+        clearAlert();
+
+        if (loginView) {
+            loginView.hidden = isReg;
+            loginView.inert = isReg;
+        }
+        if (registerView) {
+            registerView.hidden = !isReg;
+            registerView.inert = !isReg;
+        }
+
+        tabBtns.forEach((btn) => {
+            const active = btn.getAttribute('data-auth-tab') === mode;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-selected', active ? 'true' : 'false');
         });
     }
-    if (dots) {
-        dots.forEach((dot, index) => {
-            dot.classList.toggle('active', index === currentSlide);
+
+    tabBtns.forEach((btn) => {
+        btn.addEventListener('click', () => switchMode(btn.getAttribute('data-auth-tab')));
+    });
+
+    const loginForm = document.getElementById('login-form');
+    if (loginForm) {
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            clearAlert();
+
+            const email = document.getElementById('login-email')?.value.trim() || '';
+            const password = document.getElementById('login-password')?.value || '';
+            if (!email || !password) {
+                showAlert('Please enter your email and password.');
+                return;
+            }
+
+            const btn = document.getElementById('login-submit');
+            if (btn) btn.disabled = true;
+
+            try {
+                const res = await apiFetch('../php/auth/login.php', {
+                    method: 'POST',
+                    body: JSON.stringify({ email, password }),
+                    redirectOn401: false,
+                });
+                if (res.csrf_token) setCsrfToken(res.csrf_token);
+                showAlert('Signed in! Redirecting...', 'success');
+                window.location.href = res.redirect || 'home.php';
+            } catch (err) {
+                showAlert(err.message || 'Sign in failed.');
+                if (btn) btn.disabled = false;
+            }
         });
     }
-}
 
-function nextSlide() {
-    if (currentSlide < slides.length - 1) {
-        currentSlide++;
-        updateSlider();
-    }
-}
+    const regForm = document.getElementById('register-form');
+    if (regForm) {
+        regForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            clearAlert();
 
-function prevSlide() {
-    if (currentSlide > 0) {
-        currentSlide--;
-        updateSlider();
-    }
-}
+            const username = document.getElementById('reg-username')?.value.trim() || '';
+            const email = document.getElementById('reg-email')?.value.trim() || '';
+            const password = document.getElementById('reg-password')?.value || '';
 
-function goToSlide(index) {
-    currentSlide = index;
-    updateSlider();
-}
+            if (!/^[a-zA-Z0-9_.-]{3,30}$/.test(username)) {
+                showAlert('Username must be 3–30 characters using letters, numbers, _, ., or -.');
+                return;
+            }
+            if (!email || !email.includes('@')) {
+                showAlert('Please enter a valid email address.');
+                return;
+            }
+            if (password.length < 8 || password.length > 72) {
+                showAlert('Password must be between 8 and 72 characters.');
+                return;
+            }
 
-function handleLogin(event) {
-    const email = document.getElementById('loginEmail').value.trim();
-    const password = document.getElementById('loginPassword').value;
-    if (!email || !password) {
-        window.showMessage('Please fill in all fields');
-        return;
-    }
-    window.handleFormSubmit(event, '../php/auth/login.php', () => {
-        window.location.href = 'home.php';
-    }, {
-        loadingText: 'Logging in...'
-    });
-}
+            const btn = document.getElementById('register-submit');
+            if (btn) btn.disabled = true;
 
-function handleRegister(event) {
-    const username = document.getElementById('registerUsername').value.trim();
-    const email = document.getElementById('registerEmail').value.trim();
-    const password = document.getElementById('registerPassword').value;
-    if (!username || username.length < 3) {
-        window.showMessage('Username must be at least 3 characters');
-        return;
+            try {
+                const res = await apiFetch('../php/auth/signup.php', {
+                    method: 'POST',
+                    body: JSON.stringify({ username, email, password }),
+                    redirectOn401: false,
+                });
+                if (res.csrf_token) setCsrfToken(res.csrf_token);
+                showAlert(res.message || 'Account created! Redirecting...', 'success');
+                window.location.href = res.redirect || 'onboarding.php';
+            } catch (err) {
+                showAlert(err.message || 'Registration failed.');
+                if (btn) btn.disabled = false;
+            }
+        });
     }
-    if (!email) {
-        window.showMessage('Please enter a valid email');
-        return;
-    }
-    if (!password || password.length < 8) {
-        window.showMessage('Password must be at least 8 characters');
-        return;
-    }
-    window.handleFormSubmit(event, '../php/auth/signup.php', (data) => {
-        window.showMessage('Registration successful! Please login.', 'success');
-        document.getElementById('registerForm').reset();
-        prevSlide();
-        document.getElementById('loginEmail').value = email;
-        document.getElementById('loginPassword').focus();
-    }, {
-        loadingText: 'Creating account...'
-    });
-}
-
-// Check URL for register action immediately
-(function() {
-    const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('action') === 'register') {
-        // Use setTimeout to ensure DOM elements (slides) are fully parsed if this runs early
-        setTimeout(() => goToSlide(1), 0);
-    }
-})();
+});

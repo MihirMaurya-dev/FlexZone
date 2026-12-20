@@ -1,69 +1,68 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) { session_start(); }
-if (!isset($basePath)) { $basePath = '../'; }
-if (!isset($activePage)) { $activePage = basename($_SERVER['PHP_SELF'], '.php'); }
-$pageTitle = isset($pageTitle) ? $pageTitle : 'FlexZone';
+declare(strict_types=1);
+
+if (!defined('FLEXZONE_APP')) {
+    define('FLEXZONE_APP', true);
+}
+require_once __DIR__ . '/../php/core/bootstrap.php';
+require_once __DIR__ . '/../php/core/auth.php';
+
+$e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+$basePath = $basePath ?? '';
+$activePage = $activePage ?? '';
+$pageTitle = $pageTitle ?? 'FlexZone — Performance Lab & Training';
+$bodyClass = $bodyClass ?? '';
+$pageCss = $pageCss ?? '';
+$loadChartJs = $loadChartJs ?? false;
+
+$ver = static function (string $relPath): string {
+    $full = FLEXZONE_ROOT . '/' . ltrim($relPath, '/');
+    return is_file($full) ? (string)filemtime($full) : '2';
+};
+$csrfToken = getCsrfToken();
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="<?php echo isset($pageDescription) ? htmlspecialchars($pageDescription) : 'FlexZone - Your all-in-one fitness companion for custom workouts, tracking, and daily challenges.'; ?>">
-    <meta name="csrf-token" content="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
-    <title><?php echo htmlspecialchars($pageTitle); ?></title>
-    
-    <link rel="icon" type="image/png" href="<?php echo $basePath; ?>icon.png">
-    <link rel="apple-touch-icon" href="<?php echo $basePath; ?>icon.png">
-    
+    <meta name="csrf-token" content="<?php echo $e($csrfToken); ?>">
+    <meta name="app-base" content="<?php echo $e($basePath); ?>">
+    <title><?php echo $e($pageTitle); ?></title>
+    <link rel="icon" type="image/png" href="<?php echo $e($basePath); ?>icon.png">
+
     <script>
-        const API_BASE = '<?php echo $basePath; ?>php/';
-        (function() {
-            const savedTheme = localStorage.getItem('theme');
-            if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-                document.documentElement.classList.add('dark');
-            }
+        (function () {
+            try {
+                var t = localStorage.getItem('fz_theme') || 'dark';
+                var root = document.documentElement;
+                root.classList.remove('theme-light', 'theme-oled');
+                if (t === 'light') root.classList.add('theme-light');
+                else if (t === 'oled') root.classList.add('theme-oled');
+                <?php if (strpos($bodyClass, 'hud-mode') === false): ?>
+                if (localStorage.getItem('fz_sidebar_compact') === '1') {
+                    root.classList.add('sidebar-compact');
+                }
+                <?php endif; ?>
+            } catch (e) {}
         })();
     </script>
 
-    <!-- Core CSS -->
-    <link rel="stylesheet" href="<?php echo $basePath; ?>css/style.css?v=2.4">
-    
-    <!-- Page Specific CSS -->
-    <?php
-    $cssFile = __DIR__ . '/../css/' . $activePage . '.css';
-    if (file_exists($cssFile)) {
-        echo '<link rel="stylesheet" href="' . $basePath . 'css/' . $activePage . '.css?v=2.4">';
-    }
-    ?>
-    
-    <!-- Fonts & Icons -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
 
-    <!-- Page Specific Assets -->
-    <?php if ($activePage === 'home'): ?>
-        <link rel="stylesheet" href="https://unpkg.com/intro.js/minified/introjs.min.css">
-    <?php elseif ($activePage === 'join'): ?>
-        <link rel="stylesheet" href="<?php echo $basePath; ?>css/join.css">
-    <?php elseif ($activePage === 'onboarding'): ?>
-        <link rel="stylesheet" href="<?php echo $basePath; ?>css/onboarding.css">
+    <link rel="stylesheet" href="<?php echo $e($basePath); ?>css/tokens.css?v=<?php echo $ver('css/tokens.css'); ?>">
+    <link rel="stylesheet" href="<?php echo $e($basePath); ?>css/base.css?v=<?php echo $ver('css/base.css'); ?>">
+    <link rel="stylesheet" href="<?php echo $e($basePath); ?>css/layout.css?v=<?php echo $ver('css/layout.css'); ?>">
+    <link rel="stylesheet" href="<?php echo $e($basePath); ?>css/components.css?v=<?php echo $ver('css/components.css'); ?>">
+    <?php if ($pageCss !== ''): ?>
+        <link rel="stylesheet" href="<?php echo $e($basePath); ?>css/pages/<?php echo $e($pageCss); ?>.css?v=<?php echo $ver("css/pages/{$pageCss}.css"); ?>">
     <?php endif; ?>
 
-    <?php if (in_array($activePage, ['dashboard', 'progress'])): ?>
-        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <?php if ($loadChartJs): ?>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
     <?php endif; ?>
-
-    <?php if (isset($extraCss)) echo '<link rel="stylesheet" href="' . $extraCss . '">'; ?>
-    <?php if (isset($extraScript)) echo '<script src="' . $extraScript . '" defer></script>'; ?>
 </head>
-<body class="<?php echo isset($bodyClass) ? $bodyClass : ''; ?>">
-
-<!-- Global Aurora Background -->
-<div class="aurora-bg" style="position: fixed; z-index: -1;">
-    <div class="orb orb-1"></div>
-    <div class="orb orb-2"></div>
-    <div class="orb orb-3"></div>
-</div>
+<body class="<?php echo $e($bodyClass); ?>">

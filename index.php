@@ -1,183 +1,158 @@
 <?php
+declare(strict_types=1);
+
 define('FLEXZONE_APP', true);
-require_once 'php/config/db_connection.php';
+$basePath = '';
+$activePage = 'landing';
+$pageTitle = 'FlexZone — Performance Lab & Training System';
+$bodyClass = 'landing-shell';
+$pageCss = 'landing';
+$pageModule = 'landing.js';
 
-if (isLoggedIn()) {
-    header("Location: pages/home.php");
-    exit;
-}
-
-$basePath = './';
-$pageTitle = 'FlexZone – Unleash Your True Potential';
-$activePage = 'index';
-require_once 'includes/head.php';
+require_once __DIR__ . '/includes/head.php';
+require_once __DIR__ . '/includes/public_header.php';
 ?>
+<main>
+    <section class="hero-section">
+        <div class="hero-stage">
+            <img src="assets/hero/hero_athlete.jpg" alt="" class="hero-bg-photo" loading="eager">
+            <div class="hero-scrim" aria-hidden="true"></div>
 
-<!-- ========== HEADER ========== -->
-<header class="main-header" id="main-header" style="backdrop-filter: blur(20px); border-bottom: 1px solid var(--glass-border); background: var(--glass-bg);">
-    <a href="index.php" class="logo">Flex<span style="color: #F97316;">Zone</span></a>
-    <div style="display:flex; align-items:center; gap:20px;">
-        <div class="theme-switch-wrapper" style="box-shadow:none; background:transparent; border:none; padding:0;">
-            <label class="theme-switch" for="checkbox">
-                <input type="checkbox" id="checkbox" />
-                <div class="slider round"></div>
-            </label>
-        </div>
-        <a href="pages/join.php" class="btn-glass" style="padding:8px 24px; font-size:0.9rem;">Login</a>
-    </div>
-</header>
+            <div class="hero-copy">
+                <span class="pill pill-accent" style="align-self:flex-start;">
+                    <i class="bx bx-bolt-circle" aria-hidden="true"></i>
+                    FlexZone v2.0 Performance Lab
+                </span>
 
-<!-- ========== HERO ========== -->
-<main class="hero">
+                <h1 class="hero-headline">
+                    Train With <span>Precision.</span><br>
+                    Track Every Rep.
+                </h1>
 
+                <p class="hero-lead">
+                    Adaptive workouts built around your garage equipment, a distraction-free multi-set live HUD, and progressive overload 1RM analytics—all in one performance workspace.
+                </p>
 
-    <div class="hero-content">
-        <div class="badge">
-            <i class='bx bxs-bolt'></i> FlexZone 2.0 is Here ✨
-        </div>
-
-        <h1>Unleash Your <br><span class="gradient-text">True Potential.</span></h1>
-        
-        <p>The only fitness platform that adapts to your body, your schedule, and your goals. Track workouts, analyze trends, and dominate your fitness journey.</p>
-
-        <div class="cta-group">
-            <a href="pages/join.php?action=register" class="btn-glow">
-                Start Free Trial <i class='bx bx-right-arrow-alt'></i>
-            </a>
-            <a href="#features" class="btn-glass">
-                See Features
-            </a>
-        </div>
-    </div>
-
-    <!-- Floating 3D Visual -->
-    <div class="hero-visual" id="heroVisual">
-        <div class="mockup-card mockup-main">
-            <div class="mockup-header">
-                <div style="display:flex; gap:8px;">
-                    <div style="width:12px; height:12px; border-radius:50%; background:#EF4444;"></div>
-                    <div style="width:12px; height:12px; border-radius:50%; background:#F59E0B;"></div>
-                    <div style="width:12px; height:12px; border-radius:50%; background:#10B981;"></div>
+                <div class="hero-cta-row">
+                    <?php if (isLoggedIn()): ?>
+                        <a href="pages/home.php" class="btn btn-primary btn-lg">
+                            <span>Enter Training Hub</span>
+                            <i class="bx bx-right-arrow-alt" aria-hidden="true"></i>
+                        </a>
+                    <?php else: ?>
+                        <a href="pages/join.php?action=register" class="btn btn-primary btn-lg">
+                            <span>Start Free Account</span>
+                            <i class="bx bx-right-arrow-alt" aria-hidden="true"></i>
+                        </a>
+                        <a href="pages/join.php" class="btn btn-secondary btn-lg">Member Sign In</a>
+                    <?php endif; ?>
                 </div>
-                <div class="mockup-line" style="width: 40%;"></div>
+
+                <div class="hero-metrics">
+                    <div>
+                        <div class="hero-metric-val mono-num">71</div>
+                        <div class="hero-metric-lbl">Anatomical Drills</div>
+                    </div>
+                    <div>
+                        <div class="hero-metric-val mono-num">1RM</div>
+                        <div class="hero-metric-lbl">Epley Overload Curves</div>
+                    </div>
+                    <div>
+                        <div class="hero-metric-val mono-num">100%</div>
+                        <div class="hero-metric-lbl">Garage Aware</div>
+                    </div>
+                </div>
             </div>
-            <div class="mockup-chart"></div>
-            <div class="mockup-line" style="width: 80%; margin-bottom:12px;"></div>
-            <div class="mockup-line" style="width: 60%;"></div>
-        </div>
-        <div class="mockup-card mockup-side-1">
-            <div class="mockup-line" style="width: 100%; margin-bottom:20px; height:60px; border-radius:12px; background: rgba(249,115,22,0.1);"></div>
-            <div class="mockup-line" style="width: 70%; margin-bottom:12px;"></div>
-            <div class="mockup-line" style="width: 40%;"></div>
-        </div>
-        <div class="mockup-card mockup-side-2">
-            <div style="width:100%; height:100px; border-radius:50%; border: 8px solid rgba(249,115,22,0.2); border-top-color:#F97316; margin:0 auto 20px;"></div>
-            <div class="mockup-line" style="width: 100%; margin-bottom:12px;"></div>
-            <div class="mockup-line" style="width: 80%; margin: 0 auto;"></div>
-        </div>
-    </div>
-</main>
 
-<!-- ========== MARQUEE ========== -->
-<div class="marquee-wrapper">
-    <div class="marquee-content">
-        <span>NO EXCUSES</span> • <span>PUSH LIMITS</span> • <span>TRACK EVERY REP</span> • <span>TRUSTED BY 10,000+ ATHLETES</span> • 
-        <span>NO EXCUSES</span> • <span>PUSH LIMITS</span> • <span>TRACK EVERY REP</span> • <span>TRUSTED BY 10,000+ ATHLETES</span> • 
-    </div>
-</div>
+            <div class="hero-hud-card" aria-label="Live workout preview mockup">
+                <div class="card-header">
+                    <div>
+                        <div class="kpi-label">Live Session HUD</div>
+                        <div style="font-weight:700;font-size:1.05rem;">Barbell Deadlift &bull; Set 2 of 3</div>
+                    </div>
+                    <span class="pill pill-accent mono-num">00:45</span>
+                </div>
 
-<!-- ========== BENTO FEATURES ========== -->
-<section id="features" class="bento-section">
-    <div class="section-header">
-        <h2>Everything You Need. <br><span class="gradient-text">Nothing You Don't.</span></h2>
-        <p>A beautifully designed ecosystem for serious athletes and beginners alike.</p>
-    </div>
+                <div class="hud-preview-svg" id="hero-svg-preview"></div>
 
-    <div class="bento-grid">
-        <!-- Card 1 -->
-        <div class="bento-card bento-large">
-            <i class='bx bx-line-chart'></i>
-            <h3>Deep Session Logs & Analytics</h3>
-            <p>Visualize your journey with dynamic weekly activity charts, weight trend graphs, and muscle group heatmaps. Never guess your progress again.</p>
-            <div class="visual">
-                <div class="css-chart">
-                    <div class="bar" style="height: 40%;"></div>
-                    <div class="bar" style="height: 60%;"></div>
-                    <div class="bar" style="height: 35%;"></div>
-                    <div class="bar" style="height: 80%; background: var(--primary-gradient);"></div>
-                    <div class="bar" style="height: 50%;"></div>
-                    <div class="bar" style="height: 90%;"></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <div>
+                        <div class="kpi-label">Weekly Output</div>
+                        <div class="mono-num" style="font-weight:700;font-size:1.2rem;">214 mins</div>
+                    </div>
+                    <div class="pill">MET 6.0 &bull; Back &amp; Posterior</div>
+                </div>
+
+                <div class="hud-preview-bars" aria-hidden="true">
+                    <div class="hud-bar" style="--h:38%;"></div>
+                    <div class="hud-bar" style="--h:64%;"></div>
+                    <div class="hud-bar active" style="--h:88%;"></div>
+                    <div class="hud-bar" style="--h:52%;"></div>
+                    <div class="hud-bar active" style="--h:94%;"></div>
+                    <div class="hud-bar" style="--h:44%;"></div>
+                    <div class="hud-bar active" style="--h:76%;"></div>
                 </div>
             </div>
         </div>
-        
-        <!-- Card 2 -->
-        <div class="bento-card bento-wide">
-            <i class='bx bx-dumbbell'></i>
-            <h3>Smart Custom Workouts</h3>
-            <p>Generate plans tailored to your exact equipment, experience level, and goals. From bodyweight to full gym setups.</p>
-        </div>
-        
-        <!-- Card 3 -->
-        <div class="bento-card bento-square">
-            <i class='bx bx-trophy'></i>
-            <h3>Achievements</h3>
-            <p>Climb the global leaderboard and unlock milestone badges.</p>
-        </div>
-        
-        <!-- Card 4 -->
-        <div class="bento-card bento-square">
-            <i class='bx bx-body'></i>
-            <h3>Body Metrics</h3>
-            <p>Log measurements and transform with progress photos.</p>
-        </div>
-    </div>
-</section>
-
-<!-- ========== PARALLAX CTA ========== -->
-<div class="parallax-cta-wrapper">
-    <section class="parallax-cta">
-        <h2>Ready to transform?</h2>
-        <p>Join FlexZone today. No credit card required.</p>
-        <a href="pages/join.php?action=register" class="btn-glow">
-            Create Free Account
-        </a>
     </section>
-</div>
 
-<!-- ========== FOOTER ========== -->
-<footer class="footer" id="footer" style="margin-top:0; border-top:none; background:var(--hero-bg);">
-    <div class="social" style="display:flex; gap:20px; justify-content:center; margin-bottom:20px;">
-        <a href="#" style="font-size:1.5rem; color:var(--hero-sub);"><i class='bx bxl-instagram-alt'></i></a>
-        <a href="#" style="font-size:1.5rem; color:var(--hero-sub);"><i class='bx bxl-twitter'></i></a>
-        <a href="#" style="font-size:1.5rem; color:var(--hero-sub);"><i class='bx bxl-youtube'></i></a>
-    </div>
-    <div style="display:flex; gap:20px; justify-content:center; margin-bottom:20px;">
-        <a href="terms.html" style="color:var(--hero-sub); text-decoration:none;">Terms</a>
-        <a href="privacy.html" style="color:var(--hero-sub); text-decoration:none;">Privacy</a>
-        <a href="contact.html" style="color:var(--hero-sub); text-decoration:none;">Contact</a>
-    </div>
-    <p style="color:var(--hero-sub); text-align:center;">&copy; FlexZone <?php echo date("Y"); ?> — All Rights Reserved</p>
-</footer>
+    <section class="section-wrap" id="system">
+        <div class="section-header">
+            <div>
+                <div class="page-eyebrow">Built For Consistency</div>
+                <h2 class="page-title">Everything In One Training OS</h2>
+            </div>
+            <p class="muted" style="max-width:420px;">
+                Zero bloat. Every session flows from your saved equipment into guided sets, rest timers, and measurable strength curves.
+            </p>
+        </div>
 
-<!-- ========== JS ========== -->
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-    // 3D Parallax Effect on Hero Visual
-    const visual = document.getElementById('heroVisual');
-    const cards = document.querySelectorAll('.mockup-card');
-    
-    document.addEventListener('mousemove', (e) => {
-        if(!visual) return;
-        const x = (window.innerWidth / 2 - e.pageX) / 50;
-        const y = (window.innerHeight / 2 - e.pageY) / 50;
-        
-        cards.forEach((card, index) => {
-            const depth = (index + 1) * 0.5;
-            card.style.transform = `rotateY(${x * depth}deg) rotateX(${y * depth}deg) translateZ(${depth * 20}px)`;
-        });
-    });
-});
-</script>
+        <div class="bento-grid">
+            <article class="card feature-photo-card col-7">
+                <img src="assets/hero/bento_strength.jpg" alt="Barbell grip in dark gym" loading="lazy">
+                <div class="feature-scrim" aria-hidden="true"></div>
+                <div class="feature-content">
+                    <span class="pill pill-accent" style="margin-bottom:10px;">Multi-Set HUD</span>
+                    <h3 class="display-title" style="font-size:1.9rem;">Adaptive Sessions From Your Garage</h3>
+                    <p style="color:#B4BCCF;max-width:480px;margin-top:6px;">
+                        Save your dumbbells, barbell, kettlebells, bands, or cardio machines once. FlexZone budgets warm-ups, working sets, rest timers, and cooldowns to fit your exact window.
+                    </p>
+                </div>
+            </article>
 
-<?php require_once 'includes/footer.php'; ?>
+            <article class="card card-accent col-5">
+                <span class="pill pill-accent" style="align-self:flex-start;">Strength Telemetry</span>
+                <h3 class="display-title" style="font-size:1.75rem;">Progressive Overload &amp; 1RM Tracking</h3>
+                <p class="muted">
+                    Log working sets right inside the live workout HUD or in the Progress Lab. Track estimated 1RM trajectories, body measurements, and private physique timelines secured behind session auth.
+                </p>
+                <div style="margin-top:auto;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+                    <span class="mono-num muted" style="font-size:0.82rem;">kg / lbs auto-sync</span>
+                    <i class="bx bx-trending-up accent-text" style="font-size:1.5rem;" aria-hidden="true"></i>
+                </div>
+            </article>
+
+            <article class="card col-4">
+                <i class="bx bx-calendar-check accent-text" style="font-size:1.7rem;" aria-hidden="true"></i>
+                <h3 class="card-title">Activity Heatmaps &amp; Streaks</h3>
+                <p class="muted">Visualize every session across a 180-day consistency grid, unlock milestone badges, and export clean CSV logs anytime.</p>
+            </article>
+
+            <article class="card col-4">
+                <i class="bx bx-trophy accent-text" style="font-size:1.7rem;" aria-hidden="true"></i>
+                <h3 class="card-title">Privacy-First Leaderboards</h3>
+                <p class="muted">Compete on weekly, monthly, or all-time training volume—or toggle off leaderboard visibility anytime in your profile.</p>
+            </article>
+
+            <article class="card col-4">
+                <i class="bx bx-palette accent-text" style="font-size:1.7rem;" aria-hidden="true"></i>
+                <h3 class="card-title">Obsidian, AMOLED &amp; Light</h3>
+                <p class="muted">Engineered for dark gym floors with pure black OLED power savings and a crisp high-contrast daylight mode.</p>
+            </article>
+        </div>
+    </section>
+</main>
+<?php
+require_once __DIR__ . '/includes/public_footer.php';
+require_once __DIR__ . '/includes/footer.php';
+?>

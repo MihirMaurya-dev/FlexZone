@@ -1,0 +1,45 @@
+-- FlexZone v2.1 Exercise Catalog Expansion (IDs 80..108 -> 100 total exercises)
+-- Safe idempotent upsert for InfinityFree phpMyAdmin (paste into SQL tab)
+SET NAMES utf8mb4 COLLATE utf8mb4_general_ci;
+
+INSERT INTO `exercises` (`id`,`exercise_name`,`type`,`description`,`image_url`,`met_value`,`muscle_group`,`equipment`,`difficulty`,`default_reps`,`default_duration`) VALUES
+(80,'Dumbbell Thrusters','Cardio','Squat straight into an explosive overhead press for full-body conditioning.','svg:db_thrusters',8.50,'Full Body','Dumbbells','Intermediate',12,NULL),
+(81,'Dumbbell Shadow Boxing','Cardio','Fast-paced shadow punches holding light dumbbells for shoulder stamina.','svg:db_shadow_boxing',7.50,'Shoulders','Dumbbells','Beginner',NULL,45),
+(82,'Dumbbell Farmer Walk','Cardio','Loaded brisk walking carrying heavy dumbbells to build grip, core, and work capacity.','svg:db_farmer_walk',6.50,'Core','Dumbbells','Beginner',NULL,60),
+(83,'Banded Jumping Jacks','Cardio','Jumping jacks with a resistance band around thighs or wrists for extra burn.','svg:banded_jacks',7.50,'Full Body','Resistance Band','Beginner',NULL,45),
+(84,'Banded Mountain Climbers','Cardio','Explosive knee drives in plank position with mini-band foot resistance.','svg:banded_climbers',8.50,'Core','Resistance Band','Intermediate',NULL,40),
+(85,'Quick Bench Toe Taps','Cardio','Rapid alternating foot taps onto the edge of a weight bench.','svg:bench_toe_taps',7.50,'Legs','Bench','Beginner',NULL,45),
+(86,'Explosive Box Step-ups','Cardio','High-tempo alternating power step-ups onto a flat bench.','svg:explosive_stepups',8.50,'Legs','Bench','Intermediate',NULL,40),
+(87,'Skater Hops','Cardio','Lateral bounding hops from side to side for cardio agility and glutes.','svg:skater_hops',8.00,'Legs','None','Intermediate',NULL,45),
+(88,'Plank Jacks','Cardio','Dynamic plank jumping out and in with the feet to fire core and heart rate.','svg:plank_jacks',8.00,'Core','None','Intermediate',NULL,40),
+(89,'Incline Dumbbell Press','Strength','Pressed at a slight incline on a bench to target the upper chest.','svg:db_incline_press',4.50,'Chest','Dumbbells, Bench','Intermediate',10,NULL),
+(90,'Dumbbell Chest Flyes','Strength','Wide-arc pectoral isolation performed lying on a bench.','svg:db_chest_flyes',4.00,'Chest','Dumbbells, Bench','Intermediate',12,NULL),
+(91,'Dumbbell Floor Press','Strength','Chest and tricep press from the floor for shoulder-safe pressing strength.','svg:db_floor_press',4.20,'Chest','Dumbbells','Beginner',12,NULL),
+(92,'Banded Chest Press','Strength','Standing or anchored chest press using heavy band tension.','svg:banded_chest_press',3.80,'Chest','Resistance Band','Beginner',15,NULL),
+(93,'Decline Push-ups','Strength','Push-ups with feet elevated on a bench to emphasize upper pectorals.','svg:decline_pushups',4.50,'Chest','Bench','Intermediate',12,NULL),
+(94,'Dumbbell Pullover','Strength','Ribcage and lat pullover performed across a flat bench.','svg:db_pullover',4.20,'Back','Dumbbells, Bench','Intermediate',12,NULL),
+(95,'Renegade Rows','Strength','Alternating dumbbell rows from a high plank for back thickness and core stability.','svg:renegade_rows',5.50,'Back','Dumbbells','Advanced',10,NULL),
+(96,'Kettlebell Gorilla Row','Strength','Alternating bent-over rows pulling kettlebells cleanly from the floor.','svg:kb_row',5.00,'Back','Kettlebell','Intermediate',12,NULL),
+(97,'Superman Hold','Strength','Prone back extension hold strengthening spinal erectors and glutes.','svg:superman_hold',2.80,'Back','None','Beginner',NULL,40),
+(98,'Dumbbell Arnold Press','Strength','Rotating overhead press hitting anterior, lateral, and rear deltoids.','svg:arnold_press',4.50,'Shoulders','Dumbbells','Intermediate',10,NULL),
+(99,'Dumbbell Rear Delt Flyes','Strength','Hinged lateral raises targeting posterior delts and upper-back posture.','svg:db_rear_delt_fly',3.80,'Shoulders','Dumbbells','Intermediate',12,NULL),
+(100,'Dumbbell Concentration Curl','Strength','Strict seated curl braced against the inner thigh to isolate the biceps.','svg:db_conc_curl',3.20,'Arms','Dumbbells','Beginner',12,NULL),
+(101,'Banded Bicep Curls','Strength','Standing arm curls with constant ascending resistance band tension.','svg:banded_curls',3.20,'Arms','Resistance Band','Beginner',15,NULL),
+(102,'Banded Overhead Tricep Ext','Strength','Standing overhead extension with a resistance band to lock out the triceps.','svg:banded_tricep_ext',3.20,'Arms','Resistance Band','Beginner',15,NULL),
+(103,'Pike Push-ups','Strength','Elevated-hip push-up targeting front deltoids and overhead pressing mechanics.','svg:pike_pushups',4.80,'Shoulders','None','Intermediate',10,NULL),
+(104,'Bulgarian Split Squat','Strength','Rear-foot-elevated single-leg squat with dumbbells for deep quad and glute growth.','svg:bulgarian_split_squat',5.50,'Legs','Dumbbells, Bench','Advanced',10,NULL),
+(105,'Dumbbell Calf Raises','Strength','Controlled standing plantarflexion holding dumbbells for lower-leg strength.','svg:db_calf_raises',3.00,'Legs','Dumbbells','Beginner',20,NULL),
+(106,'Russian Twists','Strength','Seated rotational core drill targeting obliques and hip flexors.','svg:russian_twists',4.00,'Core','None','Intermediate',20,NULL),
+(107,'Worlds Greatest Stretch','Warm-up','Lunge with thoracic rotation and hamstring opener to prime the entire body.','svg:worlds_greatest_stretch',3.00,'Full Body','None','Beginner',NULL,45),
+(108,'Seated Forward Fold','Cool-down','Seated deep stretch for hamstrings, calves, and lower back decompression.','svg:seated_forward_fold',1.50,'Legs','None','Beginner',NULL,40)
+ON DUPLICATE KEY UPDATE
+  `exercise_name` = VALUES(`exercise_name`),
+  `type` = VALUES(`type`),
+  `description` = VALUES(`description`),
+  `image_url` = VALUES(`image_url`),
+  `met_value` = VALUES(`met_value`),
+  `muscle_group` = VALUES(`muscle_group`),
+  `equipment` = VALUES(`equipment`),
+  `difficulty` = VALUES(`difficulty`),
+  `default_reps` = VALUES(`default_reps`),
+  `default_duration` = VALUES(`default_duration`);

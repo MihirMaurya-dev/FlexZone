@@ -1,47 +1,56 @@
 <?php
+declare(strict_types=1);
+
 define('FLEXZONE_APP', true);
 require_once '../../config/db_connection.php';
 
+$data = readJsonBody();
 $conn = getVerifiedConnection();
-$userId = getRequiredUserId();
+$userId = getRequiredUserId(['POST'], $data);
 
-$input = file_get_contents("php://input");
-$data = json_decode($input, true);
+$updates = [];
+$params = [];
+$types = '';
 
-if ($data === null) {
-    sendJsonResponse('error', null, 'Invalid JSON payload');
+if (isset($data['hydration_data'])) {
+    if (!is_array($data['hydration_data'])) {
+        sendJsonResponse('error', null, 'Invalid hydration_data format', 400);
+    }
+    $hDate = validateDateYmd($data['hydration_data']['date'] ?? '') ?? gmdate('Y-m-d');
+    $hCount = validateInt($data['hydration_data']['count'] ?? 0, 0, 24) ?? 0;
+    $updates[] = 'hydration_data = ?';
+    $params[] = json_encode(['date' => $hDate, 'count' => $hCount], JSON_UNESCAPED_SLASHES);
+    $types .= 's';
 }
 
-$hydrationData = isset($data['hydration_data']) ? json_encode($data['hydration_data']) : null;
-$challengeData = isset($data['challenge_data']) ? json_encode($data['challenge_data']) : null;
+if (isset($data['challenge_data'])) {
+    if (!is_array($data['challenge_data'])) {
+        sendJsonResponse('error', null, 'Invalid challenge_data format', 400);
+    }
+    $cDate = validateDateYmd($data['challenge_data']['date'] ?? '') ?? gmdate('Y-m-d');
+    $cText = validateString($data['challenge_data']['text'] ?? '', 0, 255) ?? '';
+    $cCompleted = (bool)($data['challenge_data']['completed'] ?? false);
+    $updates[] = 'challenge_data = ?';
+    $params[] = json_encode(['date' => $cDate, 'text' => $cText, 'completed' => $cCompleted], JSON_UNESCAPED_SLASHES);
+    $types .= 's';
+}
+
+if (empty($updates)) {
+    sendJsonResponse('error', null, 'No daily data provided to sync', 400);
+}
 
 try {
-    if ($hydrationData !== null && $challengeData !== null) {
-        $sql = "UPDATE users SET hydration_data = ?, challenge_data = ? WHERE id = ?";
-        $stmt = $conn->prepare($sql);
-        $stmt->bind_param("ssi", $hydrationData, $challengeData, $userId);
-    } elseif ($hydrationData !== null) {
-        $sql = "UPDATE users SET hydration_data = ? WHERE id = ?";
-        $stmt = $conn->prepare($sql);
-        $stmt->bind_param("si", $hydrationData, $userId);
-    } elseif ($challengeData !== null) {
-        $sql = "UPDATE users SET challenge_data = ? WHERE id = ?";
-        $stmt = $conn->prepare($sql);
-        $stmt->bind_param("si", $challengeData, $userId);
-    } else {
-        sendJsonResponse('error', null, 'No valid data provided');
-    }
+    $sql = 'UPDATE users SET ' . implode(', ', $updates) . ' WHERE id = ?';
+    $params[] = $userId;
+    $types .= 'i';
 
-    if ($stmt->execute()) {
-        sendJsonResponse('success', null, 'Data synchronized successfully');
-    } else {
-        throw new Exception("Database update failed");
-    }
-} catch (Exception $e) {
-    error_log("Sync daily data error: " . $e->getMessage());
-    sendJsonResponse('error', null, 'Failed to synchronize data');
-} finally {
-    if (isset($stmt)) $stmt->close();
-    if (isset($conn)) $conn->close();
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param($types, ...$params);
+    $stmt->execute();
+    $stmt->close();
+
+    sendJsonResponse('success', null, 'Daily data synced');
+} catch (Throwable $e) {
+    error_log('Sync daily data error: ' . $e->getMessage());
+    sendJsonResponse('error', null, 'Database error syncing daily data', 500);
 }
-?>

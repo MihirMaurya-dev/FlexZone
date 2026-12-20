@@ -1,95 +1,95 @@
 <?php
+declare(strict_types=1);
+
 define('FLEXZONE_APP', true);
 require_once '../../config/db_connection.php';
 
 $conn = getVerifiedConnection();
-$userId = getRequiredUserId();
+$userId = getRequiredUserId(['GET']);
 
-$page = isset($_GET['page']) ? max(1, sanitizeInput($_GET['page'], 'int')) : 1;
-$limit = isset($_GET['limit']) ? max(1, min(100, sanitizeInput($_GET['limit'], 'int'))) : 50;
+$page = validateInt($_GET['page'] ?? 1, 1, 10000);
+$limit = validateInt($_GET['limit'] ?? 20, 1, 100);
+if ($page === null || $limit === null) {
+    sendJsonResponse('error', null, 'Invalid pagination parameters', 400);
+}
 $offset = ($page - 1) * $limit;
 
-$filterDate = !empty($_GET['date']) ? sanitizeInput($_GET['date']) : null;
-$filterType = !empty($_GET['type']) ? sanitizeInput($_GET['type']) : null;
-$searchQuery = !empty($_GET['search']) ? sanitizeInput($_GET['search']) : null;
+$filterDate = null;
+if (!empty($_GET['date'])) {
+    $filterDate = validateDateYmd($_GET['date']);
+    if ($filterDate === null) {
+        sendJsonResponse('error', null, 'Invalid date filter (expected YYYY-MM-DD)', 400);
+    }
+}
+
+$filterType = validateString($_GET['type'] ?? '', 0, 60) ?? '';
+$searchQuery = validateString($_GET['search'] ?? '', 0, 100) ?? '';
 
 try {
-    $whereClauses = ["user_id = ?"];
+    $whereClauses = ['user_id = ?'];
     $params = [$userId];
-    $types = "i";
+    $types = 'i';
 
-    if ($filterDate) {
-        $whereClauses[] = "DATE(log_date) = ?";
+    if ($filterDate !== null) {
+        $whereClauses[] = 'DATE(log_date) = ?';
         $params[] = $filterDate;
-        $types .= "s";
-    }
-    
-    if ($filterType) {
-        // e.g. workout_name LIKE '%beginner%'
-        $whereClauses[] = "LOWER(workout_name) LIKE ?";
-        $params[] = "%" . strtolower($filterType) . "%";
-        $types .= "s";
+        $types .= 's';
     }
 
-    if ($searchQuery) {
-        $whereClauses[] = "LOWER(workout_name) LIKE ?";
-        $params[] = "%" . strtolower($searchQuery) . "%";
-        $types .= "s";
+    if ($filterType !== '' && strcasecmp($filterType, 'all') !== 0) {
+        $whereClauses[] = "workout_name LIKE ? ESCAPE '\\\\'";
+        $params[] = '%' . escapeLikePattern($filterType) . '%';
+        $types .= 's';
     }
 
-    $whereSql = implode(" AND ", $whereClauses);
-
-    // Total count for pagination
-    $countSql = "SELECT COUNT(log_id) as total FROM workout_log WHERE $whereSql";
-    $countStmt = $conn->prepare($countSql);
-    $totalWorkouts = 0;
-    
-    if ($countStmt) {
-        $countStmt->bind_param($types, ...$params);
-        $countStmt->execute();
-        $totalWorkouts = (int)$countStmt->get_result()->fetch_assoc()['total'];
-        $countStmt->close();
+    if ($searchQuery !== '') {
+        $whereClauses[] = "workout_name LIKE ? ESCAPE '\\\\'";
+        $params[] = '%' . escapeLikePattern($searchQuery) . '%';
+        $types .= 's';
     }
 
-    $sql = "SELECT log_id, workout_name, duration_seconds, calories_burned, log_date 
-            FROM workout_log 
-            WHERE $whereSql 
-            ORDER BY log_date DESC LIMIT ? OFFSET ?";
-            
+    $whereSql = 'WHERE ' . implode(' AND ', $whereClauses);
+
+    $countStmt = $conn->prepare("SELECT COUNT(*) AS total FROM workout_log $whereSql");
+    $countStmt->bind_param($types, ...$params);
+    $countStmt->execute();
+    $total = (int)($countStmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $countStmt->close();
+
+    $sql = "SELECT log_id, workout_name, duration_seconds, calories_burned, log_date
+            FROM workout_log
+            $whereSql
+            ORDER BY log_date DESC
+            LIMIT ? OFFSET ?";
+
     $stmt = $conn->prepare($sql);
-    
-    // Add limit and offset to params
-    $params[] = $limit;
-    $params[] = $offset;
-    $types .= "ii";
-    
-    $stmt->bind_param($types, ...$params);
+    $queryParams = array_merge($params, [$limit, $offset]);
+    $stmt->bind_param($types . 'ii', ...$queryParams);
     $stmt->execute();
-    $result = $stmt->get_result();
-    
+    $res = $stmt->get_result();
+
     $history = [];
-    while ($row = $result->fetch_assoc()) {
+    while ($row = $res->fetch_assoc()) {
         $history[] = [
             'log_id' => (int)$row['log_id'],
-            'workout_name' => $row['workout_name'],
+            'workout_name' => (string)$row['workout_name'],
             'duration_seconds' => (int)$row['duration_seconds'],
-            'calories_burned' => (int)$row['calories_burned'],
-            'log_date' => $row['log_date']
+            'calories_burned' => round((float)$row['calories_burned'], 1),
+            'log_date' => gmdate('c', strtotime((string)$row['log_date'])),
         ];
     }
     $stmt->close();
 
     sendJsonResponse('success', [
         'history' => $history,
-        'total' => $totalWorkouts,
-        'page' => $page,
-        'limit' => $limit
+        'pagination' => [
+            'total' => $total,
+            'page' => $page,
+            'limit' => $limit,
+            'total_pages' => max(1, (int)ceil($total / $limit)),
+        ],
     ]);
-
-} catch (Exception $e) {
-    error_log("Get workout history error: " . $e->getMessage());
-    sendJsonResponse('error', null, 'Failed to retrieve history');
-} finally {
-    if (isset($conn)) $conn->close();
+} catch (Throwable $e) {
+    error_log('Get workout history error: ' . $e->getMessage());
+    sendJsonResponse('error', null, 'Failed to load workout history', 500);
 }
-?>

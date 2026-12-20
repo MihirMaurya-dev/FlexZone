@@ -1,99 +1,47 @@
 <?php
+declare(strict_types=1);
+
 define('FLEXZONE_APP', true);
 require_once '../../config/db_connection.php';
+require_once '../../core/uploads.php';
 
 $conn = getVerifiedConnection();
-$userId = getRequiredUserId();
+$userId = getRequiredUserId(['POST']);
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendJsonResponse('error', null, 'Invalid request method');
+if (!isset($_FILES['avatar'])) {
+    sendJsonResponse('error', null, 'No avatar file uploaded', 400);
 }
 
-if (!isset($_FILES['avatar']) || $_FILES['avatar']['error'] !== UPLOAD_ERR_OK) {
-    sendJsonResponse('error', null, 'No file uploaded or upload error');
-}
-
-$file = $_FILES['avatar'];
-$allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-
-if (!in_array($file['type'], $allowedTypes)) {
-    sendJsonResponse('error', null, 'Invalid file type. Allowed: JPG, PNG, WEBP, GIF');
-}
-
-if ($file['size'] > 2 * 1024 * 1024) {
-    sendJsonResponse('error', null, 'File too large (Max 2MB)');
-}
+$assetsDir = FLEXZONE_ROOT . '/assets';
 
 try {
-    $newFileName = 'avatar_' . $userId . '_' . time() . '.webp';
-    $uploadDir = __DIR__ . '/../../../assets/';
-    $destPath = $uploadDir . $newFileName;
+    // Check current avatar before overwriting so we can clean up stale files
+    $oldStmt = $conn->prepare("SELECT avatar FROM users WHERE id = ? LIMIT 1");
+    $oldStmt->bind_param('i', $userId);
+    $oldStmt->execute();
+    $oldRow = $oldStmt->get_result()->fetch_assoc();
+    $oldStmt->close();
+    $oldAvatar = $oldRow['avatar'] ?? null;
 
-    $sourcePath = $file['tmp_name'];
-    $info = getimagesize($sourcePath);
-    $success = false;
-    
-    if ($info !== false) {
-        $width = $info[0];
-        $height = $info[1];
-        $mime = $info['mime'];
-        
-        $maxWidth = 400;
-        $maxHeight = 400;
-        
-        $ratio = min($maxWidth / $width, $maxHeight / $height);
-        $newWidth = $ratio < 1 ? floor($width * $ratio) : $width;
-        $newHeight = $ratio < 1 ? floor($height * $ratio) : $height;
-        
-        $srcImage = null;
-        switch ($mime) {
-            case 'image/jpeg': $srcImage = imagecreatefromjpeg($sourcePath); break;
-            case 'image/png': $srcImage = imagecreatefrompng($sourcePath); break;
-            case 'image/webp': $srcImage = imagecreatefromwebp($sourcePath); break;
-            case 'image/gif': $srcImage = imagecreatefromgif($sourcePath); break;
+    $newFilename = saveProcessedImage($_FILES['avatar'], $assetsDir, "avatar_{$userId}", 5 * 1024 * 1024, 512);
+
+    $updStmt = $conn->prepare("UPDATE users SET avatar = ? WHERE id = ?");
+    $updStmt->bind_param('si', $newFilename, $userId);
+    $updStmt->execute();
+    $updStmt->close();
+
+    if ($oldAvatar && $oldAvatar !== 'default_avatar.png' && $oldAvatar !== $newFilename) {
+        $oldSafe = basename(str_replace('\\', '/', $oldAvatar));
+        $oldPath = $assetsDir . DIRECTORY_SEPARATOR . $oldSafe;
+        if (str_starts_with($oldSafe, "avatar_{$userId}_") && is_file($oldPath)) {
+            @unlink($oldPath);
         }
-        
-        if ($srcImage) {
-            $destImage = imagecreatetruecolor((int)$newWidth, (int)$newHeight);
-            
-            if ($mime === 'image/png' || $mime === 'image/webp') {
-                imagealphablending($destImage, false);
-                imagesavealpha($destImage, true);
-                $transparent = imagecolorallocatealpha($destImage, 255, 255, 255, 127);
-                imagefilledrectangle($destImage, 0, 0, (int)$newWidth, (int)$newHeight, $transparent);
-            }
-            
-            imagecopyresampled($destImage, $srcImage, 0, 0, 0, 0, (int)$newWidth, (int)$newHeight, $width, $height);
-            
-            $success = imagewebp($destImage, $destPath, 80);
-            
-            imagedestroy($srcImage);
-            imagedestroy($destImage);
-        } else {
-            $success = move_uploaded_file($sourcePath, $destPath);
-        }
-    } else {
-        $success = move_uploaded_file($sourcePath, $destPath);
     }
 
-    if ($success) {
-        $sql = "UPDATE users SET avatar = ? WHERE id = ?";
-        $stmt = $conn->prepare($sql);
-        $stmt->bind_param("si", $newFileName, $userId);
-        
-        if ($stmt->execute()) {
-            sendJsonResponse('success', ['avatar' => $newFileName], 'Avatar updated successfully');
-        } else {
-            throw new Exception("Database update failed");
-        }
-    } else {
-        throw new Exception("Failed to process and upload image");
-    }
-    error_log("Upload avatar error: " . $e->getMessage());
-    sendJsonResponse('error', null, 'Failed to update avatar');
-} finally {
-    if (isset($conn)) {
-        $conn->close();
-    }
+    sendJsonResponse('success', ['avatar' => $newFilename], 'Avatar updated!');
+} catch (RuntimeException $uploadEx) {
+    sendJsonResponse('error', null, $uploadEx->getMessage(), 400);
+} catch (Throwable $e) {
+    error_log('Upload avatar error: ' . $e->getMessage());
+    sendJsonResponse('error', null, 'Failed to save avatar', 500);
 }
-?>

@@ -1,78 +1,97 @@
 <?php
+declare(strict_types=1);
+
 define('FLEXZONE_APP', true);
 require_once '../config/db_connection.php';
 
-$conn = getDbConnection();
-if (!$conn) {
-    sendJsonResponse('error', null, 'Database connection failed');
-}
+$jsonBody = str_contains((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') ? readJsonBody() : null;
+requireApiAuth(['POST'], false, $jsonBody);
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendJsonResponse('error', null, 'Invalid request method');
-}
+$usernameRaw = $jsonBody['username'] ?? $_POST['username'] ?? '';
+$emailRaw = $jsonBody['email'] ?? $_POST['email'] ?? '';
+$passwordRaw = $jsonBody['password'] ?? $_POST['password'] ?? '';
 
-$username = sanitizeInput($_POST['username'] ?? '');
-$email = sanitizeInput($_POST['email'] ?? '', 'email');
-$password = $_POST['password'] ?? '';
+$username = validateUsername($usernameRaw);
+$email = validateEmail($emailRaw);
+$password = is_string($passwordRaw) ? $passwordRaw : '';
 
 $errors = [];
-if (empty($username) || strlen($username) < 3) {
-    $errors[] = 'Username must be at least 3 characters';
+if ($username === null) {
+    $errors[] = 'Username must be 3–30 characters using letters, numbers, underscores, dots, or hyphens';
 }
-if (strlen($username) > 50) {
-    $errors[] = 'Username must be less than 50 characters';
+if ($email === null) {
+    $errors[] = 'A valid email address is required';
 }
-if (!$email) {
-    $errors[] = 'Valid email is required';
-}
-if (empty($password) || strlen($password) < 8) {
-    $errors[] = 'Password must be at least 8 characters';
+if (strlen($password) < 8 || strlen($password) > 72) {
+    $errors[] = 'Password must be between 8 and 72 characters';
 }
 
 if (!empty($errors)) {
-    sendJsonResponse('error', null, implode('. ', $errors));
+    sendJsonResponse('error', null, implode('. ', $errors), 400);
 }
+
+$conn = getVerifiedConnection();
 
 try {
-    $hashedPassword = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
-    $checkSql = "SELECT id FROM users WHERE email = ? OR username = ? LIMIT 1";
-    $checkStmt = $conn->prepare($checkSql);
-    if ($checkStmt === false) {
-        error_log("Signup check prepare failed: " . $conn->error);
-        sendJsonResponse('error', null, 'An error occurred. Please try again.');
+    $ip = getClientIp();
+    $rateKey = hash('sha256', 'signup|' . $ip);
+    $stmt = $conn->prepare("SELECT attempts, UNIX_TIMESTAMP(last_attempt) AS last_ts FROM login_attempts WHERE attempt_key = ?");
+    $stmt->bind_param('s', $rateKey);
+    $stmt->execute();
+    $rateRow = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if ($rateRow && (int)$rateRow['attempts'] >= 10 && (time() - (int)$rateRow['last_ts']) < 900) {
+        sendJsonResponse('error', null, 'Too many signup attempts. Please wait a few minutes.', 429);
     }
-    $checkStmt->bind_param("ss", $email, $username);
+
+    $incStmt = $conn->prepare(
+        "INSERT INTO login_attempts (attempt_key, ip_address, attempts, last_attempt)
+         VALUES (?, ?, 1, UTC_TIMESTAMP())
+         ON DUPLICATE KEY UPDATE attempts = IF(TIMESTAMPDIFF(SECOND, last_attempt, UTC_TIMESTAMP()) > 900, 1, attempts + 1), last_attempt = UTC_TIMESTAMP()"
+    );
+    $incStmt->bind_param('ss', $rateKey, $ip);
+    $incStmt->execute();
+    $incStmt->close();
+
+    $checkStmt = $conn->prepare("SELECT id FROM users WHERE email = ? OR username = ? LIMIT 1");
+    $checkStmt->bind_param('ss', $email, $username);
     $checkStmt->execute();
-    $checkResult = $checkStmt->get_result();
-    
-    if ($checkResult->num_rows > 0) {
-        $checkStmt->close();
-        sendJsonResponse('error', null, 'Email or username already exists');
-    }
+    $exists = $checkStmt->get_result()->num_rows > 0;
     $checkStmt->close();
 
-    $insertSql = "INSERT INTO users (username, email, password) VALUES (?, ?, ?)";
-    $insertStmt = $conn->prepare($insertSql);
-    if ($insertStmt === false) {
-        error_log("Signup insert prepare failed: " . $conn->error);
-        sendJsonResponse('error', null, 'An error occurred. Please try again.');
+    if ($exists) {
+        sendJsonResponse('error', null, 'Unable to create account with those credentials', 409);
     }
-    $insertStmt->bind_param("sss", $username, $email, $hashedPassword);
-    
-    if ($insertStmt->execute()) {
-        $insertStmt->close();
-        sendJsonResponse('success', null, 'Account created successfully! You can now log in.');
-    } else {
-        error_log("Signup insert failed: " . $insertStmt->error);
-        $insertStmt->close();
-        sendJsonResponse('error', null, 'Failed to create account. Please try again.');
-    }
-} catch (Exception $e) {
-    error_log("Signup error: " . $e->getMessage());
-    sendJsonResponse('error', null, 'An error occurred during registration');
-} finally {
-    if (isset($conn)) {
-        $conn->close();
-    }
+
+    $hashedPassword = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
+    $defaultSettings = json_encode(['units' => 'kg', 'theme' => 'dark', 'reminder_days' => 3], JSON_UNESCAPED_SLASHES);
+    $defaultPrivacy = json_encode(['show_on_leaderboard' => true, 'share_stats' => false], JSON_UNESCAPED_SLASHES);
+    $defaultGarage = json_encode([], JSON_UNESCAPED_SLASHES);
+
+    $insertStmt = $conn->prepare(
+        "INSERT INTO users (username, email, password, garage, settings, privacy_settings) VALUES (?, ?, ?, ?, ?, ?)"
+    );
+    $insertStmt->bind_param('ssssss', $username, $email, $hashedPassword, $defaultGarage, $defaultSettings, $defaultPrivacy);
+    $insertStmt->execute();
+    $newId = (int)$insertStmt->insert_id;
+    $insertStmt->close();
+
+    // Log user in seamlessly and send straight to onboarding
+    session_regenerate_id(true);
+    $_SESSION['userid'] = $newId;
+    $_SESSION['username'] = $username;
+    $_SESSION['created'] = time();
+    $_SESSION['last_activity'] = time();
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+
+    sendJsonResponse('success', [
+        'userid' => $newId,
+        'username' => $username,
+        'csrf_token' => $_SESSION['csrf_token'],
+        'redirect' => 'onboarding.php',
+    ], 'Account created! Let’s dial in your training profile.', 201);
+} catch (Throwable $e) {
+    error_log('Signup error: ' . $e->getMessage());
+    sendJsonResponse('error', null, 'An error occurred during registration', 500);
 }
-?>

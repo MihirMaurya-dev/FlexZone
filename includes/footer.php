@@ -1,27 +1,19 @@
 <?php
-if (!isset($basePath)) {
-    $basePath = '../';
-}
-?>
-<script src="<?php echo $basePath; ?>js/theme.js?v=1.4"></script>
-<?php if (isset($activePage) && file_exists(__DIR__ . "/../js/{$activePage}.js")): ?>
-    <script src="<?php echo $basePath; ?>js/<?php echo $activePage; ?>.js?v=1.9"></script>
-<?php endif; ?>
+declare(strict_types=1);
 
-<?php if ($activePage === 'home'): ?>
-    <script src="https://unpkg.com/intro.js/minified/intro.min.js"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            if (!localStorage.getItem('tour_completed')) {
-                introJs().setOptions({
-                    showProgress: true,
-                    exitOnOverlayClick: false
-                }).onexit(function() {
-                    localStorage.setItem('tour_completed', 'true');
-                }).start();
-            }
-        });
-    </script>
+$e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+$basePath = $basePath ?? '';
+$pageModule = $pageModule ?? '';
+$ver = static function (string $relPath): string {
+    $full = FLEXZONE_ROOT . '/' . ltrim($relPath, '/');
+    return is_file($full) ? (string)filemtime($full) : '2';
+};
+?>
+<div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+<script type="module" src="<?php echo $e($basePath); ?>js/core/theme.js?v=<?php echo $ver('js/core/theme.js'); ?>"></script>
+<?php if ($pageModule !== ''): ?>
+    <script type="module" src="<?php echo $e($basePath); ?>js/<?php echo $e($pageModule); ?>?v=<?php echo $ver('js/' . $pageModule); ?>"></script>
 <?php endif; ?>
 </body>
 </html>

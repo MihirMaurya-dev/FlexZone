@@ -1,56 +1,64 @@
 <?php
+declare(strict_types=1);
+
 define('FLEXZONE_APP', true);
 require_once '../../config/db_connection.php';
 
 $conn = getVerifiedConnection();
-$userId = getRequiredUserId();
+$userId = getRequiredUserId(['GET']);
 
-$startDate = isset($_GET['start_date']) ? sanitizeInput($_GET['start_date']) : null;
-$endDate = isset($_GET['end_date']) ? sanitizeInput($_GET['end_date']) : null;
+$startDate = !empty($_GET['start_date']) ? validateDateYmd($_GET['start_date']) : null;
+$endDate = !empty($_GET['end_date']) ? validateDateYmd($_GET['end_date']) : null;
+if (!empty($_GET['start_date']) && $startDate === null) {
+    sendJsonResponse('error', null, 'Invalid start_date (expected YYYY-MM-DD)', 400);
+}
+if (!empty($_GET['end_date']) && $endDate === null) {
+    sendJsonResponse('error', null, 'Invalid end_date (expected YYYY-MM-DD)', 400);
+}
+
+$limit = validateInt($_GET['limit'] ?? 30, 1, 365) ?? 30;
 
 try {
-    $sql = "SELECT weight_kg, log_date FROM weight_log WHERE user_id = ?";
+    $sql = "SELECT weight_kg, log_day, log_date FROM weight_log WHERE user_id = ?";
     $params = [$userId];
-    $types = "i";
+    $types = 'i';
 
-    if ($startDate) {
-        $sql .= " AND log_date >= ?";
+    if ($startDate !== null && $endDate !== null) {
+        $sql .= " AND log_day BETWEEN ? AND ?";
         $params[] = $startDate;
-        $types .= "s";
-    }
-    if ($endDate) {
-        $sql .= " AND log_date <= ?";
         $params[] = $endDate;
-        $types .= "s";
+        $types .= 'ss';
+    } else {
+        $sql .= " ORDER BY log_day DESC, log_date DESC LIMIT ?";
+        $params[] = $limit;
+        $types .= 'i';
     }
 
-    $sql .= " ORDER BY log_date ASC";
+    if ($startDate !== null && $endDate !== null) {
+        $sql .= " ORDER BY log_day ASC, log_date ASC";
+    }
+
     $stmt = $conn->prepare($sql);
-    
-    if ($stmt === false) {
-        throw new Exception("Prepare failed: " . $conn->error);
-    }
-
     $stmt->bind_param($types, ...$params);
     $stmt->execute();
-    $result = $stmt->get_result();
-    
+    $res = $stmt->get_result();
+
     $history = [];
-    while ($row = $result->fetch_assoc()) {
+    while ($row = $res->fetch_assoc()) {
         $history[] = [
             'weight_kg' => (float)$row['weight_kg'],
-            'log_date' => $row['log_date']
+            'log_day' => (string)$row['log_day'],
+            'log_date' => gmdate('c', strtotime((string)$row['log_date'])),
         ];
     }
-    
-    sendJsonResponse('success', ['history' => $history]);
+    $stmt->close();
 
-} catch (Exception $e) {
-    error_log("Get weight history error: " . $e->getMessage());
-    sendJsonResponse('error', null, 'Failed to retrieve weight history');
-} finally {
-    if (isset($conn)) {
-        $conn->close();
+    if ($startDate === null || $endDate === null) {
+        $history = array_reverse($history);
     }
+
+    sendJsonResponse('success', ['history' => $history]);
+} catch (Throwable $e) {
+    error_log('Get weight history error: ' . $e->getMessage());
+    sendJsonResponse('error', null, 'Failed to fetch weight history', 500);
 }
-?>

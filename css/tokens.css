@@ -1,0 +1,92 @@
+/* =========================================================
+   FlexZone Design Tokens — Obsidian Dark + Electric Lime
+   Supports Dark (default), AMOLED Pure Black, and Light
+   ========================================================= */
+
+:root {
+    --font-display: 'Barlow Condensed', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Dark Obsidian Default */
+    --bg: #0A0B0F;
+    --bg-elevated: #11131A;
+    --surface: #141720;
+    --surface-2: #1A1E2A;
+    --surface-hover: #1E2331;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+
+    --text: #F4F6FA;
+    --text-muted: #9AA2B8;
+    --text-dim: #68718A;
+
+    /* Dribbble Electric Lime / Volt */
+    --accent: #C8F135;
+    --accent-hover: #D6FA54;
+    --accent-text: #C8F135;
+    --accent-ink: #0A0B0F;
+    --accent-rgb: 200, 241, 53;
+
+    --success: #22C55E;
+    --warning: #F59E0B;
+    --danger: #FF4D5E;
+    --info: #38BDF8;
+
+    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+    --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.42);
+    --shadow-glow: 0 0 28px rgba(200, 241, 53, 0.18);
+
+    --radius-sm: 8px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --radius-xl: 28px;
+    --radius-pill: 9999px;
+
+    /* Anatomical SVG Colors */
+    --svg-limb: #E5E9F2;
+    --svg-limb-muted: #7C849B;
+    --svg-equip: #2D3343;
+    --svg-grid: rgba(255, 255, 255, 0.06);
+
+    --sidebar-w: 244px;
+    --topbar-h: 68px;
+}
+
+html.theme-oled {
+    --bg: #000000;
+    --bg-elevated: #050608;
+    --surface: #0A0C10;
+    --surface-2: #11141C;
+    --surface-hover: #171B26;
+    --border: rgba(255, 255, 255, 0.1);
+    --border-strong: rgba(255, 255, 255, 0.2);
+}
+
+html.theme-light {
+    --bg: #F3F5F8;
+    --bg-elevated: #FFFFFF;
+    --surface: #FFFFFF;
+    --surface-2: #ECEFF4;
+    --surface-hover: #E3E7EE;
+    --border: rgba(10, 11, 15, 0.09);
+    --border-strong: rgba(10, 11, 15, 0.18);
+
+    --text: #0A0B0F;
+    --text-muted: #4C556A;
+    --text-dim: #798299;
+
+    --accent: #C8F135;
+    --accent-hover: #B8E320;
+    --accent-text: #4D7C0F;
+    --accent-ink: #0A0B0F;
+
+    --shadow-sm: 0 2px 10px rgba(10, 11, 15, 0.05);
+    --shadow-md: 0 14px 36px rgba(10, 11, 15, 0.08);
+    --shadow-glow: 0 8px 24px rgba(132, 204, 22, 0.22);
+
+    --svg-limb: #141720;
+    --svg-limb-muted: #717A91;
+    --svg-equip: #D0D6E2;
+    --svg-grid: rgba(10, 11, 15, 0.06);
+}

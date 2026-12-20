@@ -1,0 +1,2 @@
+# Private progress photos must only be served via php/api/user/get_progress_photo.php
+Require all denied

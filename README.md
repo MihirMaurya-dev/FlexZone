@@ -1,178 +1,144 @@
 <div align="center">
 
-# 🏋️ FlexZone
-### High-Performance Fitness Ecosystem & Custom RESTful API Engine
+# FLEXZONE — Personal Fitness & Workout OS
 
-[![Views](https://komarev.com/ghpvc/?username=MihirMaurya-dev-FlexZone&label=Views&color=777bb4&style=flat-square)](https://github.com/MihirMaurya-dev/FlexZone)
-[![PHP Version](https://img.shields.io/badge/PHP-%5E8.0-777bb4.svg?style=flat-square&logo=php)](https://www.php.net/)
-[![JS Standard](https://img.shields.io/badge/JavaScript-ES6%2B-f7df1e.svg?style=flat-square&logo=javascript)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
-[![MySQL](https://img.shields.io/badge/MySQL-Database-4479A1?style=flat-square&logo=mysql&logoColor=white)](https://www.mysql.com/)
-[![Cloudflare](https://img.shields.io/badge/Edge_Security-Cloudflare-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://cloudflare.com)
-[![Deployment](https://img.shields.io/badge/Infrastructure-Azure_VM_IaC-0078D4?style=flat-square&logo=microsoftazure&logoColor=white)](https://azure.microsoft.com)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-b18g119.online-C8F135?style=for-the-badge&logo=googlechrome&logoColor=0A0B0F)](https://b18g119.online)
+[![PHP 8+](https://img.shields.io/badge/PHP-8.x%20mysqli-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/)
+[![MySQL / MariaDB](https://img.shields.io/badge/MySQL-8.x%20%2F%20MariaDB%2010.4+-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://www.mysql.com/)
+[![Vanilla ES Modules](https://img.shields.io/badge/Frontend-Vanilla%20ES%20Modules-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules)
 
-> **Architected by [Mihir Maurya](https://github.com/MihirMaurya-dev) · Enterprise Cloud Architect & DevSecOps**  
-> [![Portfolio](https://img.shields.io/badge/Portfolio-mihirmaurya--dev.github.io-7B2CBF?style=flat-square&logo=googlechrome&logoColor=white)](https://mihirmaurya-dev.github.io/)
-> [![Live Project](https://img.shields.io/badge/Live_Project-b18g119.online-00FF66?style=flat-square&logo=cloudflare&logoColor=0B0813)](https://b18g119.online)
-> [![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-0A66C2?style=flat-square&logo=linkedin&logoColor=white)](https://linkedin.com/in/mihirmauryaa1)
+**Zero-build modular PHP 8 + MySQL + Vanilla ES Module fitness workspace featuring an Obsidian Lime / AMOLED / Daylight Bento UI, duration-accurate equipment-aware workout generation, and 100 pause-aware animated SVG exercises.**
+
+[Live Site](https://b18g119.online) · [Portfolio](https://mihirmaurya-dev.github.io/) · [GitHub](https://github.com/MihirMaurya-dev) · [LinkedIn](https://linkedin.com/in/mihirmauryaa1)
+
+<img src="assets/hero/hero_athlete.jpg" alt="FlexZone Athletic Hero" width="100%" />
 
 </div>
 
 ---
 
+## Key Features
 
-## 🧰 Technology Stack & Tooling
+### Dual-Surface Gym UI & Theme Engine
+- **Public Editorial Pages:** Sticky header/footer marketing, FAQ, help center, contact form, legal, and split-screen auth flow (`index.php`, `pages/join.php`, `contact.php`, `faq.php`, `help.php`, `credits.php`, `privacy.php`, `terms.php`).
+- **3 Live Themes:** Switch seamlessly between **Obsidian Dark** (`#0A0B0F` / `#141720` + Electric Lime `#C8F135`), **AMOLED Pure Black** (`html.theme-oled`), and **Clean Daylight** (`html.theme-light`), with Chart.js palettes updating live via `fz:themechange`.
+- **Collapsible Sidebar & Bento Grid:** Desktop persistent navigation rail toggles smoothly between `244px` and `76px` without reload flicker, paired with a mobile bottom dock and 12-column Bento layout.
+- **Custom Accessible Controls:** Custom `.fz-select` dropdown menus (`js/core/dom.js`) and interactive onboarding ruler sliders (`pages/onboarding.php`) for metric/imperial units and live BMI preview.
 
-<div align="center">
+### Live Workout HUD & 100 Animated SVG Exercises
+- **100 Custom Anatomical SVGs:** `js/exercises/svg_library.js` renders 100 deduplicated `svg:<slug>` exercises with smooth CSS keyframe motion, muscle-focus pulses, and directional arrows synchronized with pause and rest states.
+- **Large HUD Stage:** Expanded exercise illustration stage paired with vertically stacked Exercise Details and Clock cards (`pages/workout.php`), supporting multi-set navigation, inter-set rest countdowns, elapsed-time MET calorie estimation, and atomic `progressive_overload` weight logging.
+- **Smart Equipment & Duration Generator:** `php/core/WorkoutGenerator.php` matches warmups, main lifts, and cooldowns strictly against the user's **My Garage** 8-equipment catalog (`dumbbells`, `barbell`, `kettlebell`, `bench`, `pullup_bar`, `resistance_band`, `treadmill`, `bike`) with progressive set scaling and multi-round circuit fill so workouts accurately hit target durations (including 120-minute sessions).
 
-<a href="https://skillicons.dev">
-  <img src="https://skillicons.dev/icons?i=php,mysql,js,html,css,cloudflare,git,vscode&theme=dark&perline=8" alt="Technology Stack" />
-</a>
+### Analytics, Tracking & Gamification
+- **Performance Lab:** 180-day consistency heatmap, Mifflin-St Jeor TDEE & BMI metrics, Epley 1RM tracking, progressive overload history, and weight trends (`weight_log`).
+- **Private Progress Photos & Badges:** Progress photos stored outside direct HTTP reach (`assets/progress_photos/.htaccess`) and streamed only through authenticated `php/api/user/get_progress_photo.php`, alongside achievement badges (`user_badges`) and community rankings (`pages/leaderboard.php`).
 
-</div>
-
-<br/>
+### Hardened Security Architecture
+- **Session & CSRF Protection:** `HttpOnly` + `SameSite=Lax` session cookies, per-session `X-CSRF-Token` verification via `apiFetch()`, and DB-backed auth throttling (`login_attempts`).
+- **Input & Upload Hygiene:** Typed validation helpers (`php/core/validation.php`) and GD image verification/re-encoding (`php/core/uploads.php`) to allow-list MIME types and strip EXIF metadata.
+- **Apache `.htaccess` Rules:** Blocks direct access to `.sql`, `.env`, `.log`, `.md`, `.bak`, `.ini`, internal PHP directories (`php/core/`, `php/config/`), migrations, docs, and tests.
 
 ---
 
-## Track. Train. Transform.
+## Modular Low-Level Architecture (LLD)
 
-![Views](https://komarev.com/ghpvc/?username=MihirMaurya-dev-FlexZone&label=Views&color=777bb4&style=flat)
-[![PHP Version](https://img.shields.io/badge/PHP-%5E8.0-777bb4.svg?style=flat&logo=php)](https://www.php.net/)
-[![JS Standard](https://img.shields.io/badge/JavaScript-ES6%2B-f7df1e.svg?style=flat&logo=javascript)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
-[![MySQL](https://img.shields.io/badge/MySQL-Database-4479A1?style=flat&logo=mysql&logoColor=white)](https://www.mysql.com/)
+> Generated with **draw.io** (with embedded editable XML — open [`docs/diagrams/flexzone-modular-lld.drawio.png`](docs/diagrams/flexzone-modular-lld.drawio.png) directly in draw.io Desktop to edit shapes and flows).
 
+<img src="docs/diagrams/flexzone-modular-lld.drawio.png" alt="FlexZone v2.1 Modular Low-Level Architecture Diagram" width="100%" />
 
-> **A high-performance, minimalist fitness ecosystem.**  
-> Built for those who want a zero-friction training experience—no bloat, just pure progress. Designed with a **Mobile-First** approach and a clean **Neumorphic/Glassmorphism** aesthetic.
+---
 
-<br>
+## Tech Stack
 
-<img src="assets/about.png" alt="FlexZone Banner" width="100%">
+| Layer | Technology |
+| :--- | :--- |
+| **Backend** | PHP 8.x (`mysqli` prepared statements) |
+| **Database** | MySQL 8.x / MariaDB 10.4+ (UTF-8MB4) |
+| **Frontend** | Vanilla JavaScript ES Modules (`type="module"`), CSS3 Design Tokens |
+| **Visuals & Charts** | Inline Animated SVG Engine, Chart.js, Boxicons |
+| **Fonts** | Barlow Condensed, Inter, JetBrains Mono |
+| **Verification** | Node.js static & schema parity suite (`tests/verify_overhaul.mjs`) |
 
-</div>
+---
 
-## 🚀 Why FlexZone?
+## Local & Hosting Setup
 
-Most fitness apps are cluttered with ads and subscriptions. FlexZone is built by developers, for developers:
-- **Zero Framework Bloat**: Pure Vanilla JS and CSS for maximum speed.
-- **Privacy First**: Local database control and easy CSV data portability.
-- **Developer Friendly**: Clean, RESTful API architecture using PHP 8.x.
-
-## ✨ Core Engine
-
-- **🎯 Intelligent Onboarding**: Adaptive profiling (Mifflin-St Jeor) to calculate targets.
-- **⚡ The Garage**: A dynamic equipment-aware workout engine. It generates routines based on *exactly* what you have in your kit.
-- **📊 Real-time Analytics**: Beautiful, interactive progress visualization powered by Chart.js.
-- **⏱️ Live Session Player**: Interactive HUD with timers, rest intervals, and live MET-based calorie tracking.
-- **🌗 Instant Theming**: Seamless Dark/Light mode with CSS Variables and system preference syncing.
-- **🏅 Gamified Growth**: Automated achievement engine (Streaks, Badges, Leaderboards).
-
-## 🛠️ Tech Stack
-
-- **Core:** PHP 8.x (Secure Session management & RESTful API)
-- **Database:** MySQL / MariaDB (Relational schema with Foreign Key integrity)
-- **UI/UX:** Vanilla JS (ES6+), CSS3 (Flex/Grid), Boxicons
-- **Analytics:** Chart.js
-- **Touring:** Intro.js
-
-## 📦 Rapid Setup
-
-### 1. Environment
-- PHP 8.0+
-- MySQL (Port 3307 default, configurable)
-- XAMPP / WAMP / Docker
-
-### 2. Install
+### 1. Clone the Repository
 ```bash
 git clone https://github.com/MihirMaurya-dev/FlexZone.git
 cd FlexZone
 ```
 
-### 3. Database
-1. Create a DB named `flexzone`.
-2. Import `flexzone.sql`.
-3. Configure `php/config/db_connection.php`:
-   ```php
-   define('DB_HOST', '127.0.0.1');
-   define('DB_USER', 'root');
-   define('DB_PASS', '');
-   define('DB_NAME', 'flexzone');
-   define('DB_PORT', 3307); 
-   ```
+### 2. Configure Database Credentials
+Choose **one** configuration method (both local secret files are gitignored):
 
-## 🚀 Deployment Guide
+- **Option A — Environment file (recommended for local XAMPP / WAMP / Docker):**
+  ```bash
+  cp .env.example .env
+  ```
+  Edit `.env` with your `DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`, and `DB_PORT`.
 
-This project is built on a standard PHP and MySQL stack. Below are the instructions to deploy this application to a live server (such as InfinityFree, cPanel, or a VPS) and secure it using Cloudflare, managed via the **Antigravity CLI**.
+- **Option B — PHP local config file (recommended for shared hosting):**
+  ```bash
+  cp php/config/local_config.example.php php/config/local_config.php
+  ```
+  Edit `php/config/local_config.php` with your host credentials.
 
-### 📋 Prerequisites
+### 3. Import the Database Schema
+- **Fresh Installation:** Import [`flexzone.sql`](flexzone.sql) into your MySQL/MariaDB database (creates all 12 tables and seeds 100 `svg:<slug>` exercises).
+- **Upgrading from v1:** Run [`migrations/upgrade_v2.sql`](migrations/upgrade_v2.sql) (idempotent stored-procedure migration compatible with MySQL 8.4 and MariaDB 10.4).
+- **Upgrading from v2.0 (71 exercises → 100 exercises):** Run [`migrations/add_exercises_100.sql`](migrations/add_exercises_100.sql).
 
-Before deploying, ensure you have the following:
-*   A registered domain name pointing to Cloudflare nameservers.
-*   A hosting environment with PHP and MySQL support.
-*   **Antigravity CLI** installed on your local machine.
-*   Your exported database schema (`database.sql`).
+### 4. Run & Verify
+Serve the project root under Apache/XAMPP (e.g. `http://localhost/FlexZone/`) or upload to your PHP/MySQL host.
 
----
-
-### ⚙️ Step 1: Database Setup
-
-1. Log into your hosting Control Panel.
-2. Navigate to **MySQL Databases** and create a new database.
-3. Open **phpMyAdmin** and import your local `.sql` file to generate the required tables.
-4. Note your newly generated credentials: `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`.
+Run the automated parity and code-hygiene suite (requires Node.js):
+```bash
+node tests/verify_overhaul.mjs
+```
+The suite validates ES module syntax across `js/**/*.js`, 1:1 parity of all 100 `svg:<slug>` slugs across SQL and `svg_library.js`, canonical equipment alignment, absence of legacy `.html` links or unsafe inline handlers, and required assets/security files.
 
 ---
 
-### 🌐 Step 2: DNS & Cloudflare Configuration
+## Project Structure
 
-To route traffic properly and prevent proxy errors, configure your Cloudflare DNS settings:
-
-1. Delete any temporary `CNAME` verification records.
-2. Create the following **A Records**:
-   * **Type:** `A` | **Name:** `@` | **Target:** `YOUR_SERVER_IP` | **Proxy:** Proxied (Orange Cloud)
-   * **Type:** `A` | **Name:** `www` | **Target:** `YOUR_SERVER_IP` | **Proxy:** Proxied (Orange Cloud)
-3. Navigate to the **SSL/TLS** tab in Cloudflare and set the encryption mode to **Flexible** (if your origin server does not have a dedicated SSL certificate).
-
----
-
-### 💻 Step 3: Configure Environment Variables
-
-Before using the CLI to push your files, update your database connection script to match your live server environment. 
-
-> **Warning:** Never commit production passwords directly to public GitHub repositories. Use environment variables or a `.gitignore` configuration file.
-
-```php
-<?php
-// Example database connection
-$host     = "YOUR_LIVE_DB_HOST";
-$username = "YOUR_LIVE_DB_USER";
-$password = "YOUR_LIVE_DB_PASSWORD";
-$database = "YOUR_LIVE_DB_NAME";
-
-try {
-    $pdo = new PDO("mysql:host=$host;dbname=$database;charset=utf8mb4", $username, $password);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-} catch (PDOException $e) {
-    die("Connection failed: " . $e->getMessage());
-}
-?>
+```text
+FlexZone/
+├── assets/
+│   ├── hero/                     # Editorial hero & card photography
+│   └── progress_photos/          # Protected user uploads (.htaccess deny all)
+├── css/
+│   ├── tokens.css                # Dark, AMOLED, and Daylight CSS custom properties
+│   ├── base.css                  # Reset, typography & animated SVG keyframes
+│   ├── layout.css                # Collapsible sidebar rail, bottom dock & Bento grid
+│   ├── components.css            # Cards, custom .fz-select, heatmap, modals & pills
+│   └── pages/                    # Scoped page styles (landing, auth, onboarding, workout, analytics)
+├── docs/
+│   └── diagrams/                 # Embedded-XML draw.io Modular LLD diagram (.drawio.png)
+├── includes/                     # Shared PHP layout partials (head, navbar, public header/footer)
+├── js/
+│   ├── core/                     # api.js (CSRF), dom.js, state.js, theme.js
+│   ├── exercises/svg_library.js  # 100 anatomical SVG builders
+│   └── *.js                      # Page ES modules (workout HUD, builder, dashboard, profile, etc.)
+├── migrations/                   # Idempotent v1->v2 & 100-exercise SQL migrations
+├── pages/                        # Authenticated app views & onboarding flow
+├── php/
+│   ├── api/                      # Auth, workouts, analytics, user & support JSON endpoints
+│   ├── config/                   # db_connection.php + local_config.example.php
+│   └── core/                     # bootstrap.php, auth.php, validation.php, uploads.php, WorkoutGenerator.php
+├── tests/
+│   └── verify_overhaul.mjs       # Automated syntax, parity & hygiene verification
+├── .htaccess                     # Security headers, hidden file blocks & *.html redirects
+├── .env.example                  # Sample environment variables
+└── flexzone.sql                  # Full v2.1 MySQL schema + 100 exercise seed
 ```
 
-## 🗺️ Roadmap
-- [x] **Targeted Workouts**: 1-click generators for HIIT, Powerlifting, and specific muscle groups.
-- [x] **Rest Timer Audio Cues**: Web Audio API integration for interval beeps.
-- [x] **Social Sharing**: Native mobile sharing for completed workout logs.
-- [x] **Global CSRF Protection**: Complete API security overhaul.
-- [ ] **PWA Support**: Offline workout logging and home-screen installation.
-- [ ] **Push Notifications**: Service Worker integration for workout reminders.
-
-## 🤝 Contributing
-Contributions are what make the open-source community an amazing place to learn, inspire, and create.
-1. Fork the Project.
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`).
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`).
-4. Push to the Branch (`git push origin feature/AmazingFeature`).
-5. Open a Pull Request.
-
 ---
-*Built with 💪 by [Mihir Maurya](https://github.com/MihirMaurya-dev)*
+
+## Author & Links
+
+- **Mihir Maurya** — [@MihirMaurya-dev](https://github.com/MihirMaurya-dev)
+- **Live App:** [b18g119.online](https://b18g119.online)
+- **Portfolio:** [mihirmaurya-dev.github.io](https://mihirmaurya-dev.github.io/)
+- **LinkedIn:** [linkedin.com/in/mihirmauryaa1](https://linkedin.com/in/mihirmauryaa1)

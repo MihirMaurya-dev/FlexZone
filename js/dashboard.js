@@ -1,248 +1,232 @@
-document.addEventListener('DOMContentLoaded', function() {
-    const totalTimeEl = document.getElementById('total-time');
-    const totalCaloriesEl = document.getElementById('total-calories');
-    const weeklyWorkoutsEl = document.getElementById('weekly-workouts');
-    const totalWorkoutsEl = document.getElementById('total-workouts');
-    const activityChartCanvas = document.getElementById('activityChart');
-    const weightChartCanvas = document.getElementById('weightChart');
-    let activityChartInstance = null;
-    let weightChartInstance = null;
+import { apiFetch } from './core/api.js';
+import { showToast } from './core/dom.js';
+import { initUserContext, getUserUnits, convertWeightValue, parseDateSafe } from './core/state.js';
 
-    const updateStatsText = (data) => {
-        if (totalTimeEl) totalTimeEl.textContent = `${Math.round((data.stats.total_duration || 0) / 60)} Minutes`;
-        if (totalCaloriesEl) totalCaloriesEl.textContent = `${data.stats.total_calories || 0} kcal`;
-        if (weeklyWorkoutsEl) weeklyWorkoutsEl.textContent = data.stats.workouts_this_week || 0;
-        if (totalWorkoutsEl) totalWorkoutsEl.textContent = data.stats.total_workouts || 0;
+let activeFilter = 'all';
+let activeRange = 7;
+let activityChart = null;
+let weightChart = null;
+let latestStats = null;
+let latestWeightHistory = [];
+
+function getChartPalette() {
+    const styles = getComputedStyle(document.documentElement);
+    const read = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
+    return {
+        accent: read('--accent', '#C8F135'),
+        accentText: read('--accent-text', '#C8F135'),
+        textMuted: read('--text-muted', '#9CA3AF'),
+        border: read('--border', 'rgba(255,255,255,0.12)'),
+        surface: read('--surface', '#141720'),
+        info: read('--info', '#38BDF8'),
     };
+}
 
-    const setErrorText = () => {
-        [totalTimeEl, totalCaloriesEl, weeklyWorkoutsEl, totalWorkoutsEl].forEach(el => {
-            if (el) el.textContent = 'Error';
-        });
-    };
+function formatAxisDate(dateStr) {
+    const d = parseDateSafe(dateStr);
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
 
-    const getChartStyles = () => ({
-        secondaryText: getComputedStyle(document.body).getPropertyValue('--secondary-text').trim() || '#6B7280',
-        borderColor: getComputedStyle(document.body).getPropertyValue('--border-color').trim() || '#ddd'
-    });
+function renderActivityChart(activityData) {
+    const canvas = document.getElementById('activity-chart');
+    if (!canvas || typeof window.Chart === 'undefined') return;
 
-    // Check if Chart.js is loaded
-    if (typeof Chart === 'undefined') {
-        console.error('Chart.js not loaded!');
-        const charts = document.querySelectorAll('canvas');
-        charts.forEach(c => {
-            const msg = document.createElement('p');
-            msg.style.color = 'red';
-            msg.textContent = 'Error: Charting library not loaded.';
-            c.parentNode.appendChild(msg);
-            c.style.display = 'none';
-        });
+    const palette = getChartPalette();
+    const labels = (activityData || []).map((row) => formatAxisDate(row.date));
+    const values = (activityData || []).map((row) => Number((Number(row.duration || 0) / 60).toFixed(1)));
+
+    if (activityChart) {
+        activityChart.destroy();
     }
 
-    const timeFilterEl = document.getElementById('dashboard-time-filter');
+    activityChart = new window.Chart(canvas, {
+        type: 'bar',
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: 'Minutes',
+                    data: values,
+                    backgroundColor: palette.accent,
+                    borderRadius: 6,
+                    maxBarThickness: 28,
+                },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: (ctx) => `${ctx.parsed.y} min`,
+                    },
+                },
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: { color: palette.textMuted, maxTicksLimit: 8 },
+                },
+                y: {
+                    beginAtZero: true,
+                    grid: { color: palette.border },
+                    ticks: { color: palette.textMuted },
+                },
+            },
+        },
+    });
+}
 
-    function loadActivityStats(range = 7) {
-        const filter = timeFilterEl ? timeFilterEl.value : 'all';
-        window.apiFetch(`../php/api/user/get_user_stats.php?range=${range}&filter=${filter}`)
-            .then(data => {
-                if (data.status === 'success') {
-                    updateStatsText(data);
-                    const actData = data.stats.activity_data || data.stats.last_7_days; // fallback to old key if backend not updated somehow
-                    if (typeof Chart !== 'undefined' && actData?.length > 0) {
-                        const activityLabels = actData.map(day => {
-                            const date = new Date(day.date + 'T00:00:00');
-                            return date.toLocaleDateString('en-GB', {
-                                day: 'numeric',
-                                month: 'short'
-                            });
-                        });
-                        const activityData = actData.map(day => Math.round(day.duration / 60));
-                        if (activityChartCanvas) {
-                            if (activityChartInstance) activityChartInstance.destroy();
-                            const primaryColor = getComputedStyle(document.body).getPropertyValue('--primary-color').trim() || '#3B82F6';
-                            const { secondaryText, borderColor } = getChartStyles();
-                            activityChartInstance = new Chart(activityChartCanvas.getContext('2d'), {
-                                type: 'bar',
-                                data: {
-                                    labels: activityLabels,
-                                    datasets: [{
-                                        label: 'Workout Time (Minutes)',
-                                        data: activityData,
-                                        backgroundColor: primaryColor + '99',
-                                        borderColor: primaryColor,
-                                        borderWidth: 1,
-                                        borderRadius: 5
-                                    }]
-                                },
-                                options: {
-                                    responsive: true,
-                                    maintainAspectRatio: false,
-                                    scales: {
-                                        y: {
-                                            beginAtZero: true,
-                                            ticks: {
-                                                color: secondaryText,
-                                                callback: v => v + ' min'
-                                            },
-                                            grid: {
-                                                color: borderColor
-                                            }
-                                        },
-                                        x: {
-                                            ticks: {
-                                                color: secondaryText
-                                            },
-                                            grid: {
-                                                display: false
-                                            }
-                                        }
-                                    },
-                                    plugins: {
-                                        legend: {
-                                            display: false
-                                        }
-                                    }
-                                }
-                            });
-                            activityChartCanvas.style.display = 'block';
-                            
-                            // Remove any old error messages
-                            const oldMsg = activityChartCanvas.parentNode.querySelector('.chart-error-message');
-                            if (oldMsg) oldMsg.remove();
-                        }
-                    } else if (activityChartCanvas) {
-                        activityChartCanvas.style.display = 'none';
-                        if (activityChartInstance) {
-                            activityChartInstance.destroy();
-                            activityChartInstance = null;
-                        }
-                        const existingMsg = activityChartCanvas.parentNode.querySelector('.chart-error-message');
-                        if (existingMsg) {
-                            existingMsg.textContent = `No workout activity recorded in the last ${range} days.`;
-                        } else {
-                            const msgDiv = document.createElement('div');
-                            msgDiv.className = 'chart-error-message';
-                            msgDiv.textContent = `No workout activity recorded in the last ${range} days.`;
-                            activityChartCanvas.parentNode.appendChild(msgDiv);
-                        }
-                    }
-                } else {
-                    setErrorText();
-                }
-            })
-            .catch(err => {
-                console.error('Dashboard Stats Error:', err);
-                setErrorText();
-            });
+function renderWeightChart(history) {
+    const canvas = document.getElementById('weight-chart');
+    if (!canvas || typeof window.Chart === 'undefined') return;
+
+    const unit = getUserUnits();
+    const badge = document.getElementById('weight-unit-badge');
+    if (badge) badge.textContent = unit;
+
+    const palette = getChartPalette();
+    const sorted = [...(history || [])].sort((a, b) =>
+        String(a.log_day || a.log_date).localeCompare(String(b.log_day || b.log_date))
+    );
+    const labels = sorted.map((row) => formatAxisDate(row.log_day || row.log_date));
+    const values = sorted.map((row) => convertWeightValue(row.weight_kg, unit, 1));
+
+    if (weightChart) {
+        weightChart.destroy();
     }
 
-    loadActivityStats(7);
+    weightChart = new window.Chart(canvas, {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: `Weight (${unit})`,
+                    data: values,
+                    borderColor: palette.info,
+                    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+                    borderWidth: 2.5,
+                    pointRadius: 3.5,
+                    pointBackgroundColor: palette.info,
+                    tension: 0.32,
+                    fill: true,
+                },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: (ctx) => `${ctx.parsed.y} ${unit}`,
+                    },
+                },
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: { color: palette.textMuted, maxTicksLimit: 6 },
+                },
+                y: {
+                    grid: { color: palette.border },
+                    ticks: { color: palette.textMuted },
+                },
+            },
+        },
+    });
+}
 
-    if (timeFilterEl) {
-        timeFilterEl.addEventListener('change', () => {
-            const activeToggle = document.querySelector('#activity-chart-toggles .toggle-btn.active');
-            const range = activeToggle ? parseInt(activeToggle.getAttribute('data-range')) : 7;
-            loadActivityStats(range);
-        });
+function updateKpis(stats) {
+    const workoutsEl = document.getElementById('kpi-workouts');
+    const durationEl = document.getElementById('kpi-duration');
+    const caloriesEl = document.getElementById('kpi-calories');
+    const weeklyEl = document.getElementById('kpi-weekly');
+    const weeklyPctEl = document.getElementById('kpi-weekly-pct');
+    const noteEl = document.getElementById('kpi-filter-note');
+
+    const totalWorkouts = Number(stats.total_workouts || 0);
+    const totalSeconds = Math.max(0, Number(stats.total_duration || 0));
+    const totalMinutes = Math.floor(totalSeconds / 60);
+    const hours = Math.floor(totalMinutes / 60);
+    const mins = totalMinutes % 60;
+    const formattedDuration = hours > 0 ? `${hours}h ${mins}m` : (totalMinutes > 0 ? `${totalMinutes}m` : `${totalSeconds}s`);
+    const totalCalories = Number(stats.total_calories || 0);
+    const thisWeek = Number(stats.workouts_this_week || 0);
+    const goal = Math.max(1, Number(stats.weekly_goal || 5));
+    const pct = Math.min(100, Math.round((thisWeek / goal) * 100));
+
+    if (workoutsEl) workoutsEl.textContent = String(totalWorkouts);
+    if (durationEl) durationEl.textContent = formattedDuration;
+    if (caloriesEl) caloriesEl.textContent = `${totalCalories.toLocaleString()} kcal`;
+    if (weeklyEl) weeklyEl.textContent = `${thisWeek} / ${goal}`;
+    if (weeklyPctEl) weeklyPctEl.textContent = `${pct}%`;
+
+    if (noteEl) {
+        if (activeFilter === '7') noteEl.textContent = 'Last 7 days';
+        else if (activeFilter === '30') noteEl.textContent = 'Last 30 days';
+        else noteEl.textContent = 'All recorded sessions';
     }
+}
 
-    // Setup toggles
-    const toggleBtns = document.querySelectorAll('#activity-chart-toggles .toggle-btn');
-    toggleBtns.forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            toggleBtns.forEach(b => b.classList.remove('active'));
-            e.currentTarget.classList.add('active');
-            const range = parseInt(e.currentTarget.getAttribute('data-range'));
-            loadActivityStats(range);
-        });
+async function loadStats() {
+    try {
+        const res = await apiFetch(
+            `../php/api/user/get_user_stats.php?range=${encodeURIComponent(String(activeRange))}&filter=${encodeURIComponent(activeFilter)}`
+        );
+        if (res && res.stats) {
+            latestStats = res.stats;
+            updateKpis(res.stats);
+            renderActivityChart(res.stats.activity_data || []);
+        }
+    } catch (err) {
+        showToast(err.message || 'Could not load dashboard metrics.', 'error');
+    }
+}
+
+async function loadWeightChart() {
+    try {
+        const res = await apiFetch('../php/api/user/get_weight_history.php?limit=30');
+        latestWeightHistory = (res && res.history) || [];
+        renderWeightChart(latestWeightHistory);
+    } catch (err) {
+        showToast(err.message || 'Could not load weight history.', 'error');
+    }
+}
+
+function bindSegmentedGroup(groupId, onSelect) {
+    const group = document.getElementById(groupId);
+    if (!group) return;
+    group.addEventListener('click', (e) => {
+        const btn = e.target.closest('button.seg-btn');
+        if (!btn) return;
+        group.querySelectorAll('.seg-btn').forEach((node) => node.classList.remove('active'));
+        btn.classList.add('active');
+        onSelect(btn);
+    });
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    await initUserContext();
+
+    bindSegmentedGroup('dashboard-time-filter', (btn) => {
+        activeFilter = btn.dataset.filter || 'all';
+        loadStats();
     });
 
-    window.apiFetch('../php/api/user/get_weight_history.php')
-        .then(data => {
-            if (data.status === 'success' && data.history.length > 0 && typeof Chart !== 'undefined') {
-                const weightLabels = data.history.map(item => {
-                    const datePart = item.log_date?.split(' ')[0];
-                    if (!datePart) return '';
-                    const [y, m, d] = datePart.split('-').map(Number);
-                    return new Date(y, m - 1, d).toLocaleDateString('en-GB', {
-                        day: 'numeric',
-                        month: 'short'
-                    });
-                });
-                const units = window.getUserUnits();
-                const weightData = data.history.map(item => {
-                    if (units === 'lbs') return parseFloat((item.weight_kg * 2.20462).toFixed(1));
-                    return parseFloat(item.weight_kg);
-                });
-                if (weightChartCanvas) {
-                    if (weightChartInstance) weightChartInstance.destroy();
-                    const accentColor = '#2ecc71';
-                    const { secondaryText, borderColor } = getChartStyles();
-                    weightChartInstance = new Chart(weightChartCanvas.getContext('2d'), {
-                        type: 'line',
-                        data: {
-                            labels: weightLabels,
-                            datasets: [{
-                                label: `Weight (${units})`,
-                                data: weightData,
-                                borderColor: accentColor,
-                                backgroundColor: accentColor + '1A',
-                                fill: true,
-                                tension: 0.1,
-                                pointBackgroundColor: accentColor,
-                                pointRadius: 4
-                            }]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            scales: {
-                                y: {
-                                    beginAtZero: false,
-                                    ticks: {
-                                        color: secondaryText
-                                    },
-                                    grid: {
-                                        color: borderColor
-                                    }
-                                },
-                                x: {
-                                    ticks: {
-                                        color: secondaryText
-                                    },
-                                    grid: {
-                                        display: false
-                                    }
-                                }
-                            },
-                            plugins: {
-                                legend: {
-                                    display: false
-                                }
-                            }
-                        }
-                    });
-                    weightChartCanvas.style.display = 'block';
-                    weightChartCanvas.parentNode.querySelector('.chart-error-message')?.remove();
-                }
-            } else if (weightChartCanvas) {
-                weightChartCanvas.style.display = 'none';
-                if (weightChartInstance) {
-                    weightChartInstance.destroy();
-                    weightChartInstance = null;
-                }
-                if (!weightChartCanvas.parentNode.querySelector('.chart-error-message')) {
-                    const msgDiv = document.createElement('div');
-                    msgDiv.className = 'chart-error-message';
-                    msgDiv.innerHTML = 'No weight history logged yet.<br>Log your weight on the profile page to see trends.';
-                    weightChartCanvas.parentNode.appendChild(msgDiv);
-                }
-            }
-        })
-        .catch(err => console.error('Dashboard Weight Error:', err));
-
-    window.addEventListener('beforeunload', () => {
-        if (activityChartInstance) activityChartInstance.destroy();
-        if (weightChartInstance) weightChartInstance.destroy();
+    bindSegmentedGroup('activity-chart-toggles', (btn) => {
+        activeRange = Number(btn.dataset.range || 7);
+        loadStats();
     });
+
+    window.addEventListener('fz:themechange', () => {
+        if (latestStats) renderActivityChart(latestStats.activity_data || []);
+        if (latestWeightHistory.length) renderWeightChart(latestWeightHistory);
+    });
+
+    await Promise.all([loadStats(), loadWeightChart()]);
 });

@@ -8,10 +8,24 @@
 .DS_Store
 Thumbs.db
 
-# Logs
+# Logs and backups
 logs/
 *.log
+*.bak
+*.tmp
 
-# Passwords and Environment Variables
+# Secrets and local environment configuration
 secrets.txt
 .env
+.env.*
+!.env.example
+php/config/local_config.php
+!php/config/local_config.example.php
+
+# Packaging & dependencies
+*.zip
+node_modules/
+
+# Legacy v1 GIF backup (kept locally offline; replaced by animated inline SVGs)
+assets/exercises_legacy/
+

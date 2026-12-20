@@ -1,283 +1,411 @@
-document.addEventListener('DOMContentLoaded', () => {
-    loadProfileData();
-    renderEquipmentGrid();
-    const avatarBtn = document.querySelector('.edit-avatar-btn');
-    const avatarInput = document.getElementById('avatar-upload');
-    if (avatarBtn && avatarInput) {
-        avatarBtn.addEventListener('click', () => avatarInput.click());
-        avatarInput.addEventListener('change', function() {
-            if (this.files && this.files[0]) {
-                const formData = new FormData();
-                formData.append('avatar', this.files[0]);
-                window.handleFormSubmit(null, '../php/api/user/upload_avatar.php', () => {
-                    loadProfileData();
-                    window.showMessage('Avatar updated!', 'success');
-                }, {
-                    formData,
-                    submitBtn: avatarBtn,
-                    loadingText: "<i class='bx bx-loader-alt bx-spin'></i>"
-                }).finally(() => {
-                    avatarInput.value = '';
-                });
-            }
-        });
-    }
-    const sidebarLinks = document.querySelectorAll('.settings-nav a');
-    const mainContent = document.querySelector('.profile-content');
-    sidebarLinks.forEach(link => {
-        link.addEventListener('click', (e) => {
-            const href = link.getAttribute('href');
-            if (href.startsWith('#')) {
-                e.preventDefault();
-                const targetId = href.substring(1);
-                const targetSection = document.getElementById(targetId);
-                if (targetSection) {
-                    sidebarLinks.forEach(l => l.classList.remove('active'));
-                    link.classList.add('active');
-                    targetSection.scrollIntoView({
-                        behavior: "smooth"
-                    });
-                }
-            }
-        });
+import { apiFetch } from './core/api.js';
+import { el, clearEl, showToast } from './core/dom.js';
+import {
+    initUserContext,
+    getUserUnits,
+    setUserUnits,
+    convertWeightValue,
+    formatWeight,
+    formatLocalDateKey,
+    parseDateSafe,
+    calculateBmi,
+    calculateTdee,
+    renderHeatmap,
+    EQUIPMENT_CATALOG,
+} from './core/state.js';
+import { applyTheme, getActiveTheme } from './core/theme.js';
+
+let profileState = null;
+
+function computeAgeFromDob(dob) {
+    if (!dob) return '';
+    const yr = parseInt(String(dob).slice(0, 4), 10);
+    if (!Number.isFinite(yr)) return '';
+    return String(Math.max(13, Math.min(110, new Date().getFullYear() - yr)));
+}
+
+function updateHealthReadout(user) {
+    const bmiPill = document.getElementById('bmi-pill');
+    const tdeePill = document.getElementById('tdee-pill');
+    if (!user) return;
+
+    const { bmi, category } = calculateBmi(user.weight_kg, user.height_cm);
+    const tdee = calculateTdee({
+        weightKg: user.weight_kg,
+        heightCm: user.height_cm,
+        dob: user.dob,
+        gender: user.gender,
+        activityLevel: user.activity_level,
     });
-});
-let userEquipment = [];
-let userSettings = {};
 
-function loadProfileData() {
-    window.apiFetch('../php/api/user/get_profile_full.php').then(data => {
-        if (data.status === 'success') {
-            updateHeaderStats(data.user, data.stats);
-            updateHealthMetrics(data.user);
-            renderHeatmap(data.activity);
-            renderBadges(data.badges);
-            if (data.garage && Array.isArray(data.garage)) {
-                userEquipment = data.garage;
-                updateGarageSelection();
-            }
-            if (data.settings) {
-                userSettings = data.settings;
-                updateSettingsForm();
-            }
-        } else {
-            window.showMessage(`Error loading profile data: ${data.message || 'The server returned an error.'}`);
-        }
-    }).catch(err => {
-        window.showMessage(`A network error occurred. Unable to load your profile. Please check your connection and try again.`);
-    });
+    if (bmiPill) bmiPill.textContent = bmi !== null ? `BMI ${bmi} (${category})` : 'BMI --';
+    if (tdeePill) tdeePill.textContent = tdee !== null ? `TDEE ${tdee} kcal` : 'TDEE -- kcal';
 }
 
-function updateHeaderStats(user, stats) {
-    document.getElementById('display-username').textContent = user.username || 'User';
-    document.getElementById('display-email').textContent = user.email || '';
-    document.getElementById('user-avatar').src = window.getAvatarPath(user.avatar);
-    document.getElementById('streak-count').textContent = stats.streak_current || 0;
-    if(document.getElementById('streak-max')) {
-        document.getElementById('streak-max').textContent = stats.streak_max || 0;
-    }
-    document.getElementById('total-workouts').textContent = stats.total_workouts || 0;
-    document.getElementById('last-workout-date').textContent = stats.last_workout || '--';
-}
+function renderWeightHistory(entries) {
+    const container = document.getElementById('weight-history-list');
+    const unitPill = document.getElementById('weight-unit-pill');
+    const formUnit = document.getElementById('weight-form-unit');
+    const activeUnit = getUserUnits();
 
-function updateHealthMetrics(user) {
-    if (!user.height_cm || !user.weight_kg || !user.dob) return;
-
-    // BMI
-    const heightM = user.height_cm / 100;
-    const bmi = user.weight_kg / (heightM * heightM);
-    
-    let category = '';
-    let color = '';
-    if (bmi < 18.5) { category = 'Underweight'; color = '#F59E0B'; }
-    else if (bmi < 24.9) { category = 'Normal'; color = '#10B981'; }
-    else if (bmi < 29.9) { category = 'Overweight'; color = '#F59E0B'; }
-    else { category = 'Obese'; color = '#EF4444'; }
-
-    const bmiVal = document.getElementById('bmi-val');
-    if (bmiVal) bmiVal.textContent = bmi.toFixed(1);
-    
-    const catEl = document.getElementById('bmi-category');
-    if (catEl) {
-        catEl.textContent = `(${category})`;
-        catEl.style.color = color;
-    }
-
-    // TDEE (Mifflin-St Jeor)
-    const birthYear = new Date(user.dob).getFullYear();
-    const currentYear = new Date().getFullYear();
-    const age = currentYear - birthYear;
-
-    let bmr;
-    if (user.gender === 'female') {
-        bmr = (10 * user.weight_kg) + (6.25 * user.height_cm) - (5 * age) - 161;
-    } else {
-        bmr = (10 * user.weight_kg) + (6.25 * user.height_cm) - (5 * age) + 5;
-    }
-
-    let multiplier = 1.2; // sedentary
-    if (user.activity_level === 'moderate') multiplier = 1.55;
-    else if (user.activity_level === 'active') multiplier = 1.725;
-
-    const tdee = Math.round(bmr * multiplier);
-    const tdeeVal = document.getElementById('tdee-val');
-    if (tdeeVal) tdeeVal.textContent = tdee;
-}
-
-function renderHeatmap(activity) {
-    const container = document.getElementById('activity-heatmap');
+    if (unitPill) unitPill.textContent = activeUnit;
+    if (formUnit) formUnit.textContent = activeUnit;
     if (!container) return;
-    container.innerHTML = '';
-    const daysToRender = 100;
-    const today = new Date();
-    for (let i = daysToRender - 1; i >= 0; i--) {
-        const date = new Date(today);
-        date.setDate(today.getDate() - i);
-        const dateStr = date.toISOString().split('T')[0];
-        const count = activity[dateStr] || 0;
-        const level = Math.min(count, 4);
-        const cell = document.createElement('div');
-        cell.className = 'day-cell';
-        if (level > 0) cell.setAttribute('data-level', level);
-        cell.title = `${date.toLocaleDateString()}: ${count} workouts`;
-        container.appendChild(cell);
-    }
-}
+    clearEl(container);
 
-function renderBadges(badges) {
-    const container = document.getElementById('badges-list');
-    if (!container) return;
-    container.innerHTML = badges.map(badge => ` <div class="badge-item ${badge.unlocked ? 'unlocked' : 'locked'}"> <i class='bx ${badge.icon} badge-icon'></i> <span style="font-size: 0.8rem; font-weight: 600; text-align: center;">${badge.name}</span> </div> `).join('');
-}
-const equipmentData = [{
-    id: 'kettlebell',
-    name: 'Kettlebell',
-    icon: 'bx-dumbbell'
-}, {
-    id: 'bench',
-    name: 'Bench',
-    icon: 'bx-git-commit'
-}, {
-    id: 'barbell',
-    name: 'Barbell',
-    icon: 'bx-shopping-bag'
-}, {
-    id: 'dumbbell',
-    name: 'Dumbbell',
-    icon: 'bx-chair'
-}, {
-    id: 'pullup_bar',
-    name: 'Pull-up Bar',
-    icon: 'bx-menu'
-}, {
-    id: 'treadmill',
-    name: 'Treadmill',
-    icon: 'bx-run'
-}, {
-    id: 'bike',
-    name: 'Exercise Bike',
-    icon: 'bx-cycling'
-}, {
-    id: 'bands',
-    name: 'Resistance Bands',
-    icon: 'bx-infinite'
-}];
-
-function renderEquipmentGrid() {
-    const grid = document.getElementById('equipment-grid');
-    if (!grid) return;
-    grid.innerHTML = equipmentData.map(item => ` <div class="equip-item" data-id="${item.id}" onclick="toggleEquipment('${item.id}')"> <i class='bx ${item.icon}'></i> <span>${item.name}</span> </div> `).join('');
-}
-
-function toggleEquipment(id) {
-    const index = userEquipment.indexOf(id);
-    if (index === -1) {
-        userEquipment.push(id);
-    } else {
-        userEquipment.splice(index, 1);
-    }
-    updateGarageSelection();
-}
-
-function updateGarageSelection() {
-    document.querySelectorAll('.equip-item').forEach(el => {
-        const id = el.getAttribute('data-id');
-        el.classList.toggle('selected', userEquipment.includes(id));
-    });
-}
-
-function saveGarage() {
-    const formData = new FormData();
-    formData.append('equipment', JSON.stringify(userEquipment));
-    window.handleFormSubmit(null, '../php/api/workouts/save_garage.php', () => {
-        window.showMessage('Equipment saved successfully!', 'success');
-    }, {
-        formData
-    });
-}
-
-function updateSettingsForm() {
-    if (userSettings.units) {
-        document.getElementById(`unit-${userSettings.units === 'kg' ? 'kg' : 'lbs'}`).checked = true;
-        const weightLabel = document.getElementById('weight-label');
-        if (weightLabel) weightLabel.textContent = `Weight (${userSettings.units})`;
-    }
-    if (userSettings.notif_workouts !== undefined) {
-        document.querySelector('input[name="notif_workouts"]').checked = userSettings.notif_workouts;
-    }
-    if (userSettings.notif_weekly !== undefined) {
-        document.querySelector('input[name="notif_weekly"]').checked = userSettings.notif_weekly;
-    }
-}
-
-function saveSettings(e) {
-    const form = document.getElementById('settings-form');
-    const units = form.querySelector('input[name="units"]:checked')?.value || 'kg';
-    const settings = {
-        units: units,
-        notif_workouts: form.querySelector('input[name="notif_workouts"]').checked,
-        notif_weekly: form.querySelector('input[name="notif_weekly"]').checked
-    };
-    const formData = new FormData();
-    formData.append('settings', JSON.stringify(settings));
-    window.handleFormSubmit(e, '../php/api/user/save_settings.php', () => {
-        window.showMessage('Settings saved!', 'success');
-        userSettings = settings;
-        localStorage.setItem('userSettings', JSON.stringify(settings));
-        const weightLabel = document.getElementById('weight-label');
-        if (weightLabel) weightLabel.textContent = `Weight (${units})`;
-    }, {
-        formData
-    });
-}
-
-function exportData() {
-    window.location.href = '../php/api/user/export_history.php';
-}
-
-function logWeight(e) {
-    const weightInput = document.getElementById('weight-input');
-    let weightVal = parseFloat(weightInput.value);
-    
-    if (!weightVal || weightVal <= 0) {
-        window.showMessage("Please enter a valid weight.");
+    const recent = (entries || []).slice(0, 5);
+    if (recent.length === 0) {
+        container.appendChild(el('span', { className: 'muted', style: 'font-size:0.85rem;' }, 'No weight entries yet.'));
         return;
     }
 
-    const units = window.getUserUnits();
-    if (units === 'lbs') {
-        weightVal = weightVal / 2.20462;
-    }
-
-    const formData = new FormData();
-    formData.append('weight_kg', weightVal.toFixed(2));
-
-    window.handleFormSubmit(e, '../php/api/user/log_weight.php', () => {
-        window.showMessage('Weight logged successfully!', 'success');
-        weightInput.value = '';
-        loadProfileData();
-    }, {
-        formData,
-        loadingText: 'Logging...'
+    recent.forEach((entry) => {
+        const d = parseDateSafe(entry.log_day || entry.log_date);
+        const dateStr = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        container.appendChild(
+            el(
+                'div',
+                { style: 'display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:var(--radius-sm);background:var(--bg-elevated);border:1px solid var(--border);' },
+                el('span', { className: 'muted', style: 'font-size:0.84rem;' }, dateStr),
+                el('strong', { className: 'mono-num' }, formatWeight(entry.weight_kg, 1))
+            )
+        );
     });
 }
+
+function renderGarage(selectedSlugs) {
+    const grid = document.getElementById('profile-garage-grid');
+    if (!grid) return;
+    clearEl(grid);
+
+    const selected = new Set(Array.isArray(selectedSlugs) ? selectedSlugs : []);
+    EQUIPMENT_CATALOG.forEach((item) => {
+        const checkbox = el('input', {
+            type: 'checkbox',
+            value: item.id,
+            checked: selected.has(item.id),
+        });
+        const chip = el(
+            'label',
+            { className: 'equip-chip' },
+            checkbox,
+            el(
+                'span',
+                { className: 'equip-chip-face' },
+                el('i', { className: `bx ${item.icon}`, 'aria-hidden': 'true' }),
+                el('span', null, item.label)
+            )
+        );
+        grid.appendChild(chip);
+    });
+}
+
+function renderBadges(badges) {
+    const grid = document.getElementById('profile-badges-grid');
+    const countPill = document.getElementById('badges-count-pill');
+    if (!grid) return;
+    clearEl(grid);
+
+    const list = Array.isArray(badges) ? badges : [];
+    const unlockedCount = list.filter((b) => b.unlocked).length;
+    if (countPill) countPill.textContent = `${unlockedCount} / ${list.length} unlocked`;
+
+    list.forEach((badge) => {
+        grid.appendChild(
+            el(
+                'div',
+                { className: `badge-card${badge.unlocked ? ' unlocked' : ''}` },
+                el('i', { className: `bx ${badge.icon || 'bx-medal'}`, 'aria-hidden': 'true' }),
+                el('strong', { style: 'font-size:0.95rem;' }, badge.name),
+                el('span', { className: 'muted', style: 'font-size:0.8rem;' }, badge.description)
+            )
+        );
+    });
+}
+
+function hydrateProfile(data) {
+    profileState = data;
+    const user = data.user || {};
+    const stats = data.stats || {};
+    const settings = data.settings || {};
+    const privacy = data.privacy_settings || {};
+
+    if (settings.units === 'lbs' || settings.units === 'kg') {
+        setUserUnits(settings.units);
+    }
+
+    const avatarImg = document.getElementById('profile-avatar-img');
+    const usernameEl = document.getElementById('profile-username');
+    const emailEl = document.getElementById('profile-email');
+    const streakPill = document.getElementById('profile-streak-pill');
+    const bestPill = document.getElementById('profile-best-streak-pill');
+    const workoutsPill = document.getElementById('profile-workouts-pill');
+    const lastPill = document.getElementById('last-workout-pill');
+
+    if (avatarImg && user.avatar) {
+        avatarImg.src = `../assets/${encodeURIComponent(user.avatar)}`;
+        avatarImg.addEventListener('error', () => {
+            avatarImg.src = '../assets/default_avatar.png';
+        });
+    }
+    if (usernameEl && user.username) usernameEl.textContent = user.username;
+    if (emailEl && user.email) emailEl.textContent = user.email;
+    if (streakPill) streakPill.textContent = `${stats.streak_current || 0}d Streak`;
+    if (bestPill) bestPill.textContent = `Best: ${stats.streak_max || 0}d`;
+    if (workoutsPill) workoutsPill.textContent = `${stats.total_workouts || 0} Workouts`;
+    if (lastPill) {
+        lastPill.textContent = stats.last_workout_name
+            ? `Last: ${stats.last_workout_name}`
+            : 'No sessions logged yet';
+    }
+
+    // Fill biometrics form
+    const hInput = document.getElementById('bio-height');
+    const aInput = document.getElementById('bio-age');
+    const gSelect = document.getElementById('bio-gender');
+    const actSelect = document.getElementById('bio-activity');
+    const goalSelect = document.getElementById('bio-goal');
+
+    if (hInput && user.height_cm) hInput.value = String(user.height_cm);
+    if (aInput && user.dob) aInput.value = computeAgeFromDob(user.dob);
+    if (gSelect && user.gender) gSelect.value = user.gender;
+    if (actSelect && user.activity_level) actSelect.value = user.activity_level;
+    if (goalSelect && user.fitness_goal) goalSelect.value = user.fitness_goal;
+
+    updateHealthReadout(user);
+
+    // Pre-fill weight input placeholder cleanly
+    const wInput = document.getElementById('weight-log-input');
+    if (wInput && user.weight_kg) {
+        wInput.placeholder = String(convertWeightValue(user.weight_kg, getUserUnits(), 1));
+    }
+
+    renderHeatmap(document.getElementById('profile-heatmap'), data.activity || {}, { days: 180 });
+    renderWeightHistory(data.weight_history || []);
+    renderGarage(data.garage || []);
+    renderBadges(data.badges || []);
+
+    // Settings & privacy controls
+    const unitsSelect = document.getElementById('setting-units');
+    const themeSelect = document.getElementById('setting-theme');
+    const remDays = document.getElementById('setting-reminder-days');
+    const remToggle = document.getElementById('setting-reminders');
+    const lbToggle = document.getElementById('setting-show-leaderboard');
+    const shareToggle = document.getElementById('setting-share-stats');
+
+    if (unitsSelect) unitsSelect.value = getUserUnits();
+    if (themeSelect) themeSelect.value = getActiveTheme();
+    if (remDays) remDays.value = String(settings.reminder_days ?? 3);
+    if (remToggle) remToggle.checked = settings.reminders !== false;
+    if (lbToggle) lbToggle.checked = privacy.show_on_leaderboard !== false;
+    if (shareToggle) shareToggle.checked = privacy.share_stats === true;
+}
+
+async function refreshProfile() {
+    const res = await apiFetch('../php/api/user/get_profile_full.php');
+    if (res && res.status === 'success') {
+        hydrateProfile(res);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    await initUserContext();
+
+    const dateInput = document.getElementById('weight-log-date');
+    if (dateInput && !dateInput.value) {
+        dateInput.value = formatLocalDateKey(new Date());
+    }
+
+    try {
+        await refreshProfile();
+    } catch (err) {
+        showToast(err.message || 'Unable to load profile.', 'error');
+    }
+
+    // Avatar upload
+    const avatarInput = document.getElementById('avatar-file-input');
+    if (avatarInput) {
+        avatarInput.addEventListener('change', async () => {
+            const file = avatarInput.files && avatarInput.files[0];
+            if (!file) return;
+            const fd = new FormData();
+            fd.append('avatar', file);
+            try {
+                const res = await apiFetch('../php/api/user/upload_avatar.php', {
+                    method: 'POST',
+                    body: fd,
+                });
+                const avatarImg = document.getElementById('profile-avatar-img');
+                const sidebarImg = document.getElementById('sidebar-avatar');
+                const newSrc = res?.avatar ? `../assets/${encodeURIComponent(res.avatar)}?t=${Date.now()}` : null;
+                if (newSrc && avatarImg) avatarImg.src = newSrc;
+                if (newSrc && sidebarImg) sidebarImg.src = newSrc;
+                showToast('Profile avatar updated!', 'success');
+            } catch (err) {
+                showToast(err.message || 'Could not upload avatar.', 'error');
+            } finally {
+                avatarInput.value = '';
+            }
+        });
+    }
+
+    // Biometrics update
+    const bioForm = document.getElementById('biometrics-form');
+    if (bioForm) {
+        bioForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('bio-save-btn');
+            if (btn) btn.disabled = true;
+            try {
+                const payload = {
+                    height_cm: document.getElementById('bio-height')?.value || '',
+                    age: document.getElementById('bio-age')?.value || '',
+                    gender: document.getElementById('bio-gender')?.value || '',
+                    activity: document.getElementById('bio-activity')?.value || '',
+                    goal: document.getElementById('bio-goal')?.value || '',
+                    unit: getUserUnits(),
+                };
+                await apiFetch('../php/api/user/update_profile.php', {
+                    method: 'POST',
+                    body: payload,
+                });
+                showToast('Health profile updated.', 'success');
+                await refreshProfile();
+            } catch (err) {
+                showToast(err.message || 'Failed to update biometrics.', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+    }
+
+    // Log weight
+    const weightForm = document.getElementById('weight-log-form');
+    if (weightForm) {
+        weightForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const wVal = Number(document.getElementById('weight-log-input')?.value);
+            const dVal = document.getElementById('weight-log-date')?.value || formatLocalDateKey(new Date());
+            if (!Number.isFinite(wVal) || wVal < 20 || wVal > 1100) {
+                showToast('Please enter a valid positive body weight.', 'error');
+                return;
+            }
+            const btn = document.getElementById('weight-log-btn');
+            if (btn) btn.disabled = true;
+            try {
+                await apiFetch('../php/api/user/log_weight.php', {
+                    method: 'POST',
+                    body: { weight: wVal, unit: getUserUnits(), date: dVal },
+                });
+                showToast('Weight recorded.', 'success');
+                document.getElementById('weight-log-input').value = '';
+                await refreshProfile();
+            } catch (err) {
+                showToast(err.message || 'Could not log weight.', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+    }
+
+    // Save garage
+    const garageBtn = document.getElementById('save-garage-btn');
+    if (garageBtn) {
+        garageBtn.addEventListener('click', async () => {
+            garageBtn.disabled = true;
+            const checked = Array.from(document.querySelectorAll('#profile-garage-grid input:checked')).map(
+                (input) => input.value
+            );
+            try {
+                await apiFetch('../php/api/workouts/save_garage.php', {
+                    method: 'POST',
+                    body: { equipment: checked },
+                });
+                showToast('My Garage equipment saved.', 'success');
+            } catch (err) {
+                showToast(err.message || 'Could not save garage.', 'error');
+            } finally {
+                garageBtn.disabled = false;
+            }
+        });
+    }
+
+    // Save settings & privacy
+    const settingsForm = document.getElementById('settings-form');
+    if (settingsForm) {
+        settingsForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('settings-save-btn');
+            if (btn) btn.disabled = true;
+
+            const units = document.getElementById('setting-units')?.value === 'lbs' ? 'lbs' : 'kg';
+            const theme = document.getElementById('setting-theme')?.value || 'dark';
+            const reminderDays = Number(document.getElementById('setting-reminder-days')?.value || 3);
+            const reminders = Boolean(document.getElementById('setting-reminders')?.checked);
+            const showOnLeaderboard = Boolean(document.getElementById('setting-show-leaderboard')?.checked);
+            const shareStats = Boolean(document.getElementById('setting-share-stats')?.checked);
+
+            try {
+                await apiFetch('../php/api/user/save_settings.php', {
+                    method: 'POST',
+                    body: {
+                        settings: {
+                            units,
+                            theme,
+                            reminders,
+                            reminder_days: reminderDays,
+                        },
+                        privacy_settings: {
+                            show_on_leaderboard: showOnLeaderboard,
+                            share_stats: shareStats,
+                        },
+                    },
+                });
+                setUserUnits(units);
+                applyTheme(theme);
+                if (profileState) {
+                    renderWeightHistory(profileState.weight_history || []);
+                }
+                showToast('Preferences & privacy updated.', 'success');
+            } catch (err) {
+                showToast(err.message || 'Failed to save preferences.', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+    }
+
+    // Keep Preferences theme dropdown synced with sidebar theme switcher
+    window.addEventListener('fz:themechange', (ev) => {
+        const select = document.getElementById('setting-theme');
+        if (select && ev.detail?.theme) {
+            select.value = ev.detail.theme;
+        }
+    });
+
+    const themeSelectEl = document.getElementById('setting-theme');
+    if (themeSelectEl) {
+        themeSelectEl.addEventListener('change', () => {
+            applyTheme(themeSelectEl.value || 'dark');
+        });
+    }
+
+    // Sign out (CSRF-protected POST)
+    const logoutBtn = document.getElementById('profile-logout-btn');
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', async () => {
+            logoutBtn.disabled = true;
+            try {
+                await apiFetch('../php/auth/logout.php', {
+                    method: 'POST',
+                    body: {},
+                    redirectOn401: false,
+                });
+                window.location.href = '../index.php';
+            } catch (err) {
+                showToast(err.message || 'Could not sign out.', 'error');
+                logoutBtn.disabled = false;
+            }
+        });
+    }
+});

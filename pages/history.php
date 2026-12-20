@@ -1,86 +1,132 @@
 <?php
+declare(strict_types=1);
+
 define('FLEXZONE_APP', true);
-require_once '../php/config/db_connection.php';
-requireLogin();
+$basePath = '../';
 $activePage = 'history';
-include '../includes/header.php';
+$pageTitle = 'Activity History — FlexZone';
+$bodyClass = 'app-shell';
+$pageCss = 'analytics';
+$pageModule = 'history.js';
+
+require_once __DIR__ . '/../includes/head.php';
+requireLogin('join.php');
+require_once __DIR__ . '/../includes/navbar.php';
 ?>
+<main class="app-main">
+    <div class="app-container">
+        <header class="page-header">
+            <div>
+                <div class="page-eyebrow">Training Archive</div>
+                <h1 class="page-title">Activity History</h1>
+                <p class="page-subtitle">Filter past sessions by day, training style, or keyword.</p>
+            </div>
+            <div class="page-actions">
+                <a href="../php/api/user/export_history.php" class="btn btn-secondary" download>
+                    <i class="bx bx-download" aria-hidden="true"></i>
+                    <span>Export CSV</span>
+                </a>
+                <a href="custom_workout.php" class="btn btn-primary">
+                    <i class="bx bx-plus" aria-hidden="true"></i>
+                    <span>Build Workout</span>
+                </a>
+            </div>
+        </header>
 
-<main class="dashboard">
-    <div class="main-card">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 15px;">
-            <h2 style="margin-bottom: 0;">Workout History</h2>
-            <a href="../php/api/user/export_history.php" class="ghost-btn" style="text-decoration: none; font-size: 1.2rem; padding: 6px 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;" title="Export History">
-                <i class='bx bx-export'></i>
-            </a>
-        </div>
+        <section class="bento-grid" aria-label="Training archive">
+            <!-- Consistency Heatmap -->
+            <article class="card col-12">
+                <div class="card-header">
+                    <h2 class="card-title"><i class="bx bx-grid-alt" aria-hidden="true"></i> 180-Day Consistency Map</h2>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        <span class="pill" id="heatmap-status">Click any day to filter</span>
+                        <button type="button" class="btn btn-ghost btn-sm" id="clear-date-filter" hidden>Clear Date</button>
+                    </div>
+                </div>
+                <div class="heatmap-wrap">
+                    <div id="history-heatmap"></div>
+                    <div class="heatmap-legend" aria-hidden="true">
+                        <span>Less</span>
+                        <span class="heatmap-cell" data-level="0"></span>
+                        <span class="heatmap-cell" data-level="1"></span>
+                        <span class="heatmap-cell" data-level="2"></span>
+                        <span class="heatmap-cell" data-level="3"></span>
+                        <span class="heatmap-cell" data-level="4"></span>
+                        <span>More</span>
+                    </div>
+                </div>
+            </article>
 
-        <!-- Heatmap Container -->
-        <div class="heatmap-container" style="margin-bottom: 30px; overflow-x: auto; padding-bottom: 10px;">
-            <div id="calendar-heatmap" class="calendar-heatmap">
-                <div style="text-align: center; padding: 20px;"><div class="spinner"></div></div>
-            </div>
-            <div class="heatmap-legend" style="display: flex; justify-content: flex-end; align-items: center; gap: 5px; font-size: 0.8rem; color: var(--secondary-text); margin-top: 10px;">
-                <span>Less</span>
-                <div class="heatmap-cell" style="background: var(--surface-color);"></div>
-                <div class="heatmap-cell" style="background: var(--primary-color); opacity: 0.25;"></div>
-                <div class="heatmap-cell" style="background: var(--primary-color); opacity: 0.5;"></div>
-                <div class="heatmap-cell" style="background: var(--primary-color); opacity: 0.75;"></div>
-                <div class="heatmap-cell" style="background: var(--primary-color); opacity: 1;"></div>
-                <span>More</span>
-            </div>
-        </div>
+            <!-- Filters & Session Log -->
+            <article class="card col-12">
+                <div class="card-header">
+                    <h2 class="card-title"><i class="bx bx-list-ul" aria-hidden="true"></i> Session Log</h2>
+                    <span class="pill" id="history-total-pill">0 sessions</span>
+                </div>
 
-        <!-- Filters -->
-        <div class="history-filters" style="display: flex; gap: 15px; margin-bottom: 20px; flex-wrap: wrap;">
-            <div class="form-group" style="margin: 0; flex: 2; min-width: 200px;">
-                <input type="text" id="search-input" class="form-input" placeholder="Search workouts..." style="padding: 8px 12px; height: auto;">
-            </div>
-            <div class="form-group" style="margin: 0; flex: 1; min-width: 150px;">
-                <input type="date" id="filter-date" class="form-input" style="padding: 8px 12px; height: auto;">
-            </div>
-            <div class="form-group" style="margin: 0; flex: 1; min-width: 150px;">
-                <select id="filter-type" class="form-input" style="padding: 8px 12px; height: auto;">
-                    <option value="">All Workouts</option>
-                    <option value="beginner">Beginner</option>
-                    <option value="intermediate">Intermediate</option>
-                    <option value="advanced">Advanced</option>
-                    <option value="custom">Custom</option>
-                </select>
-            </div>
-            <button id="clear-filters" class="ghost-btn" style="padding: 8px 15px; height: auto;">Clear</button>
-        </div>
-        
-        <div class="table-container">
-            <table id="history-table">
-                <thead>
-                    <tr>
-                        <th>Date</th>
-                        <th>Workout</th>
-                        <th>Duration (min)</th>
-                        <th>Kcal</th>
-                    </tr>
-                </thead>
-                <tbody id="history-body">
-                    <tr>
-                        <td colspan="4" style="text-align: center; padding: 30px;">
-                            <div class="spinner"></div> Loading history...
-                        </td>
-                    </tr>
-                </tbody>
-                <tfoot id="history-foot"></tfoot>
-            </table>
-        </div>
-        
-        <div class="pagination-controls" id="pagination-controls" style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px;">
-            <button id="prev-page" class="ghost-btn" disabled>Previous</button>
-            <span id="page-info" style="color: var(--secondary-text); font-size: 0.9rem;">Page 1</span>
-            <button id="next-page" class="ghost-btn" disabled>Next</button>
-        </div>
+                <div class="form-grid-history">
+                    <div class="form-field">
+                        <label class="form-label" for="history-search">Search Workout</label>
+                        <input id="history-search" type="search" class="form-input" placeholder="e.g. Chest, Cardio, Athletic...">
+                    </div>
+
+                    <div class="form-field">
+                        <label class="form-label" for="history-type">Focus / Type</label>
+                        <div class="select-wrap">
+                            <select id="history-type" class="form-select">
+                                <option value="">All Workouts</option>
+                                <option value="Strength">Strength</option>
+                                <option value="Cardio">Cardio</option>
+                                <option value="Beginner">Beginner</option>
+                                <option value="Intermediate">Intermediate</option>
+                                <option value="Advanced">Advanced</option>
+                                <option value="Custom">Custom</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-field">
+                        <label class="form-label" for="filter-date">Date</label>
+                        <input id="filter-date" type="date" class="form-input">
+                    </div>
+
+                    <div>
+                        <button type="button" id="reset-filters" class="btn btn-ghost">Reset</button>
+                    </div>
+                </div>
+
+                <div class="table-scroll">
+                    <table class="data-table responsive-cards">
+                        <thead>
+                            <tr>
+                                <th>Session</th>
+                                <th>Duration</th>
+                                <th>Calories</th>
+                                <th>Completed</th>
+                                <th>Share</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-tbody"></tbody>
+                    </table>
+                </div>
+
+                <div id="history-empty" class="empty-state" hidden>
+                    No workouts match your current filter. Try clearing the date or search query.
+                </div>
+
+                <div class="card-header" id="pagination-bar" style="padding-top:8px;">
+                    <button type="button" id="prev-page" class="btn btn-secondary btn-sm">
+                        <i class="bx bx-chevron-left" aria-hidden="true"></i>
+                        <span>Previous</span>
+                    </button>
+                    <span class="mono-num muted" id="page-indicator" style="font-size:0.85rem;">Page 1 of 1</span>
+                    <button type="button" id="next-page" class="btn btn-secondary btn-sm">
+                        <span>Next</span>
+                        <i class="bx bx-chevron-right" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </article>
+        </section>
     </div>
 </main>
-
-<?php
-include '../includes/navbar.php';
-include '../includes/footer.php';
-?>
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>

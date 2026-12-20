@@ -1,408 +1,464 @@
-document.addEventListener('DOMContentLoaded', function() {
-  const UIElements = {
-    exerciseName: document.getElementById('exercise-name'),
-    metric: document.getElementById('exercise-metric'),
-    restTimer: document.getElementById('rest-timer'),
-    visual: {
-      container: document.querySelector('.exercise-visual'),
-      videoPlayer: document.querySelector('.exercise-visual video'),
-      placeholderImg: document.getElementById('visual-placeholder-img'),
-      placeholderText: document.getElementById('visual-placeholder-text')
-    },
-    nav: {
-      container: document.querySelector('.workout-nav'),
-      prevBtn: document.getElementById('prev-btn'),
-      nextBtn: document.getElementById('next-btn'),
-      pauseBtn: document.getElementById('pause-btn'),
-      exitBtn: document.getElementById('exit-btn'),
-      repeatBtn: document.getElementById('repeat-btn'),
-      addRestBtn: document.getElementById('add-rest-btn')
-    },
-    progress: {
-      track: document.getElementById('step-progress-track'),
-      current: document.getElementById('step-current'),
-      total: document.getElementById('step-total'),
-      elapsed: document.getElementById('workout-elapsed')
-    },
-    modal: {
-      overlay: document.getElementById('exit-modal-overlay'),
-      statSteps: document.getElementById('exit-stat-steps'),
-      statTime: document.getElementById('exit-stat-time'),
-      cancelBtn: document.getElementById('exit-modal-cancel'),
-      confirmBtn: document.getElementById('exit-modal-confirm')
-    }
-  };
-  
-  let state = {
-    executionPlan: [],
-    currentStepIndex: 0,
-    timerInterval: null,
-    elapsedInterval: null,
-    elapsedSeconds: 0,
-    timeLeft: 0,
-    isPaused: false,
-    totalWorkoutTimeSeconds: 0,
-    totalCaloriesBurned: 0,
-    userWeightKg: 70,
-    workoutType: 'beginner',
-    planKey: null
-  };
+import { apiFetch } from './core/api.js';
+import { el, clearEl, showToast } from './core/dom.js';
+import { formatLocalDateKey, getUserUnits, initUserContext, toKg } from './core/state.js';
+import { renderExerciseSvg } from './exercises/svg_library.js';
 
-  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  function playBeep(freq = 800, duration = 0.3) {
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const osc = audioCtx.createOscillator();
-      const gainNode = audioCtx.createGain();
-      osc.connect(gainNode);
-      gainNode.connect(audioCtx.destination);
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-      gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
-      osc.start();
-      osc.stop(audioCtx.currentTime + duration);
-  }
+const RING_CIRCUMFERENCE = 427.26;
 
-  async function init() {
-    bindEventListeners();
-    try {
-      const profile = await window.apiFetch('../php/api/user/get_profile.php');
-      if (profile.status === 'success' && profile.profile.weight_kg > 0) state.userWeightKg = parseFloat(profile.profile.weight_kg);
-
-      const urlParams = new URLSearchParams(window.location.search);
-      state.workoutType = urlParams.get('type') || 'beginner';
-      state.planKey = urlParams.get('planKey') || null;
-
-      let workout = null;
-      // Try the typed key first (set by workout_preview.js)
-      if (state.planKey) {
-        const saved = sessionStorage.getItem(state.planKey);
-        if (saved) {
-          try {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) workout = parsed;
-          } catch(e) { console.error('Plan parse error:', e); }
-        }
-      }
-      // Legacy fallback: old generic key (keeps backward compat)
-      if (!workout) {
-        const saved = sessionStorage.getItem('active_workout_plan');
-        if (saved) {
-          try {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) workout = parsed;
-          } catch(e) { console.error('Plan parse error:', e); }
-        }
-      }
-
-      if (!workout) {
-        let fetchUrl = `../php/api/workouts/generate_workout.php?type=${encodeURIComponent(state.workoutType)}`;
-        ['muscle', 'duration', 'equipment'].forEach(p => { if (urlParams.get(p)) fetchUrl += `&${p}=${encodeURIComponent(urlParams.get(p))}`; });
-
-        const data = await window.apiFetch(fetchUrl);
-        if (data?.status === 'success' && data.workout?.length > 0) {
-          workout = data.workout;
-        } else {
-          throw new Error(data?.message || "No exercises found.");
-        }
-      }
-
-      state.executionPlan = [];
-      workout.forEach((ex, i) => {
-        state.executionPlan.push(ex);
-        if (i < workout.length - 1) {
-          state.executionPlan.push({ type: 'rest', duration_seconds: ex.rest_seconds || 30 });
-        }
-      });
-      buildProgressSegments();
-      startElapsedTimer();
-      loadStep();
-    } catch (error) {
-      handleWorkoutError("Unable to load workout plan. Please try again.<br><button onclick='window.location.reload()' class='btn btn-primary' style='margin-top: 15px;'>Retry</button>");
-    }
-  }
-
-  function loadStep() {
-    if (state.currentStepIndex >= state.executionPlan.length) return finishWorkout();
-    if (state.currentStepIndex < 0) state.currentStepIndex = 0;
-    
-    clearInterval(state.timerInterval);
-    state.isPaused = false;
-    UIElements.nav.pauseBtn.textContent = 'Pause';
-    
-    const step = state.executionPlan[state.currentStepIndex];
-    step.type === 'rest' ? loadRestStep(step) : loadExerciseStep(step);
-    
-    UIElements.nav.prevBtn.disabled = (state.currentStepIndex === 0);
-    UIElements.nav.nextBtn.textContent = (state.currentStepIndex === state.executionPlan.length - 1) ? 'Finish' : 'Next';
-
-    updateProgressUI();
-  }
-
-  function loadExerciseStep(ex) {
-    UIElements.exerciseName.textContent = ex.exercise_name;
-    Object.assign(UIElements.metric.style, { display: 'block' });
-    Object.assign(UIElements.restTimer.style, { display: 'none' });
-    Object.assign(UIElements.nav.pauseBtn.style, { display: 'inline-block' });
-    Object.assign(UIElements.nav.repeatBtn.style, { display: 'none' });
-    Object.assign(UIElements.nav.prevBtn.style, { display: 'inline-block' });
-    Object.assign(UIElements.nav.addRestBtn.style, { display: 'none' });
-    
-    updateVisuals(ex);
-    const duration = parseInt(ex.duration_seconds || ex.default_duration);
-    if (!isNaN(duration) && duration > 0) {
-      state.timeLeft = duration;
-      UIElements.metric.textContent = formatTime(state.timeLeft);
-      UIElements.nav.nextBtn.textContent = 'Skip';
-      startTimer('exercise');
+function setBtnContent(btn, iconClass, label, iconAfter = false) {
+    if (!btn) return;
+    clearEl(btn);
+    const icon = el('i', { className: `bx ${iconClass}`, 'aria-hidden': 'true' });
+    const span = el('span', null, label);
+    if (iconAfter) {
+        btn.append(span, icon);
     } else {
-      UIElements.metric.textContent = `${ex.reps || 10} Reps`;
-      UIElements.nav.nextBtn.textContent = 'Done';
-      state.timeLeft = 0;
-      startTimer('manual');
+        btn.append(icon, span);
     }
-  }
+}
 
-  function loadRestStep(step) {
-    UIElements.exerciseName.textContent = "REST";
-    UIElements.metric.style.display = 'none';
-    UIElements.restTimer.style.display = 'block';
-    UIElements.nav.pauseBtn.style.display = 'none';
-    UIElements.nav.repeatBtn.style.display = 'inline-block';
-    UIElements.nav.prevBtn.style.display = 'none';
-    UIElements.nav.addRestBtn.style.display = 'inline-block';
-    UIElements.nav.nextBtn.textContent = 'Skip Rest';
-    
-    updateVisuals(null);
-    state.timeLeft = step.duration_seconds;
-    UIElements.restTimer.textContent = formatTime(state.timeLeft);
-    startTimer('rest');
-  }
+document.addEventListener('DOMContentLoaded', async () => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const planKey = urlParams.get('plan_key');
 
-  function startTimer(mode) {
-    clearInterval(state.timerInterval);
-    state.timerInterval = setInterval(() => {
-      if (state.isPaused) return;
-      if (state.timeLeft > 0) {
-        state.timeLeft--;
-        if (mode === 'exercise') {
-          state.totalWorkoutTimeSeconds++;
-          UIElements.metric.textContent = formatTime(state.timeLeft);
-          calculateCalories();
-        } else {
-          UIElements.restTimer.textContent = formatTime(state.timeLeft);
-          if (state.timeLeft > 0 && state.timeLeft <= 3) playBeep(600, 0.1); // short low beep
-        }
-      } else if (mode !== 'manual') {
-          if (mode === 'rest') playBeep(800, 0.4); // longer high beep when rest is over
-          goToNextStep();
-      }
-    }, 1000);
-  }
-
-  function triggerHaptic() { if (navigator.vibrate) navigator.vibrate(50); }
-
-  function goToNextStep() { triggerHaptic(); state.currentStepIndex++; loadStep(); }
-  function goToPrevStep() { if (state.currentStepIndex > 0) { triggerHaptic(); state.currentStepIndex--; loadStep(); } }
-  function repeatCurrentExercise() { if (state.currentStepIndex > 0 && state.executionPlan[state.currentStepIndex].type === 'rest') state.currentStepIndex--; loadStep(); }
-  function addRestTime() { state.timeLeft += 15; UIElements.restTimer.textContent = formatTime(state.timeLeft); }
-
-  /* ---- Progress Bar ---- */
-  function buildProgressSegments() {
-    const track = UIElements.progress.track;
-    if (!track) return;
-    track.innerHTML = '';
-    state.executionPlan.forEach((step, i) => {
-      const seg = document.createElement('div');
-      seg.classList.add('step-segment');
-      if (step.type === 'rest') seg.classList.add('rest');
-      seg.dataset.index = i;
-      track.appendChild(seg);
-    });
-    // Set total label to exercise count only (skip rest steps)
-    const exerciseCount = state.executionPlan.filter(s => s.type !== 'rest').length;
-    if (UIElements.progress.total) UIElements.progress.total.textContent = exerciseCount;
-  }
-
-  function updateProgressUI() {
-    const track = UIElements.progress.track;
-    if (!track) return;
-    const segments = track.querySelectorAll('.step-segment');
-    segments.forEach((seg, i) => {
-      seg.classList.remove('active', 'done');
-      if (i < state.currentStepIndex) seg.classList.add('done');
-      else if (i === state.currentStepIndex) seg.classList.add('active');
-    });
-    // Step counter shows exercise number (not rest)
-    const exerciseStepsBefore = state.executionPlan
-      .slice(0, state.currentStepIndex + 1)
-      .filter(s => s.type !== 'rest').length;
-    if (UIElements.progress.current) {
-      UIElements.progress.current.textContent = exerciseStepsBefore;
-    }
-  }
-
-  /* ---- Elapsed Timer ---- */
-  function startElapsedTimer() {
-    clearInterval(state.elapsedInterval);
-    state.elapsedInterval = setInterval(() => {
-      if (!state.isPaused) {
-        state.elapsedSeconds++;
-        if (UIElements.progress.elapsed) {
-          UIElements.progress.elapsed.textContent = formatTime(state.elapsedSeconds);
-        }
-      }
-    }, 1000);
-  }
-  
-  function togglePause() {
-    state.isPaused = !state.isPaused;
-    UIElements.nav.pauseBtn.textContent = state.isPaused ? 'Resume' : 'Pause';
-    state.isPaused ? UIElements.visual.videoPlayer.pause() : UIElements.visual.videoPlayer.play().catch(() => {});
-  }
-
-  function openExitModal() {
-    const overlay = UIElements.modal.overlay;
-    if (!overlay) return;
-    // Populate live stats
-    const stepsDone = state.currentStepIndex;
-    if (UIElements.modal.statSteps) UIElements.modal.statSteps.textContent = stepsDone;
-    if (UIElements.modal.statTime)  UIElements.modal.statTime.textContent  = formatTime(state.elapsedSeconds);
-    overlay.classList.add('visible');
-    // Trap focus on the modal
-    setTimeout(() => { if (UIElements.modal.cancelBtn) UIElements.modal.cancelBtn.focus(); }, 50);
-  }
-
-  function closeExitModal() {
-    const overlay = UIElements.modal.overlay;
-    if (overlay) overlay.classList.remove('visible');
-  }
-
-  function confirmExit() {
-    clearInterval(state.elapsedInterval);
-    clearInterval(state.timerInterval);
-    if (state.planKey) sessionStorage.removeItem(state.planKey);
-    sessionStorage.removeItem('active_workout_plan');
-    window.location.href = 'home.php';
-  }
-
-  function exitWorkout() { openExitModal(); }
-
-  function finishWorkout() {
-    clearInterval(state.timerInterval);
-    clearInterval(state.elapsedInterval);
-    if (state.planKey) sessionStorage.removeItem(state.planKey);
-    sessionStorage.removeItem('active_workout_plan');
-    UIElements.exerciseName.textContent = "Workout Complete! 🎉";
-    UIElements.visual.container.innerHTML = '<div class="spinner"></div><p style="color: var(--secondary-text); margin-top: 10px;">Saving results...</p>';
-    UIElements.nav.container.style.display = 'none';
-    
-    const workoutData = { 
-        duration: state.totalWorkoutTimeSeconds, 
-        calories: Math.round(state.totalCaloriesBurned), 
-        name: urlParams.get('muscle') ? `${urlParams.get('muscle')} Workout` : `${state.workoutType.charAt(0).toUpperCase() + state.workoutType.slice(1)} Workout` 
+    const state = {
+        workoutTitle: 'FlexZone Session',
+        steps: [],
+        stepIndex: 0,
+        userWeightKg: 70,
+        totalActiveSeconds: 0,
+        totalCalories: 0,
+        stepElapsedSeconds: 0,
+        timeLeft: 0,
+        stepDuration: 0,
+        isPaused: false,
+        isFinished: false,
+        timerId: null,
+        overloadEntries: [],
+        audioCtx: null,
     };
 
-    window.apiFetch('../php/api/workouts/save_workout.php', { 
-        method: 'POST', 
-        headers: { 'Content-Type': 'application/json' }, 
-        body: JSON.stringify(workoutData) 
-    })
-    .then(data => {
-        if (data.status === 'success') {
-            let msg = `Complete! ${Math.round(state.totalWorkoutTimeSeconds / 60)} min. ${Math.round(state.totalCaloriesBurned)} kcal.`;
-            window.showMessage(msg + " Progress saved!", 'success');
-            setTimeout(() => { window.location.href = 'home.php'; }, 2000);
-        } else {
-            window.showMessage(data.message || 'Error saving workout.');
-            setTimeout(() => { window.location.href = 'home.php'; }, 3000);
+    const dom = {
+        phasePill: document.getElementById('hud-phase-pill'),
+        workoutTitle: document.getElementById('hud-workout-title'),
+        progressLabel: document.getElementById('hud-progress-label'),
+        progressBar: document.getElementById('hud-progress-bar'),
+        progressFill: document.getElementById('hud-progress-fill'),
+        kcalPill: document.getElementById('hud-kcal-pill'),
+        elapsedPill: document.getElementById('hud-elapsed-pill'),
+        muscleBadge: document.getElementById('hud-muscle-badge'),
+        setBadge: document.getElementById('hud-set-badge'),
+        visualContainer: document.getElementById('hud-visual-container'),
+        exerciseName: document.getElementById('hud-exercise-name'),
+        exerciseDesc: document.getElementById('hud-exercise-desc'),
+        modeLabel: document.getElementById('hud-mode-label'),
+        upNext: document.getElementById('hud-up-next'),
+        ringFill: document.getElementById('hud-ring-fill'),
+        mainMetric: document.getElementById('hud-main-metric'),
+        subMetric: document.getElementById('hud-sub-metric'),
+        prevBtn: document.getElementById('hud-prev-btn'),
+        pauseBtn: document.getElementById('hud-pause-btn'),
+        add15Btn: document.getElementById('hud-add15-btn'),
+        nextBtn: document.getElementById('hud-next-btn'),
+        quicklogWrap: document.getElementById('hud-quicklog'),
+        quicklogWeight: document.getElementById('quicklog-weight'),
+        quicklogReps: document.getElementById('quicklog-reps'),
+        quicklogSaveBtn: document.getElementById('quicklog-save-btn'),
+        quicklogStatus: document.getElementById('hud-quicklog-status'),
+        activeStage: document.getElementById('hud-active-stage'),
+        summaryStage: document.getElementById('hud-summary-stage'),
+        exitBtn: document.getElementById('hud-exit-btn'),
+        exitModal: document.getElementById('exit-modal'),
+        exitCancel: document.getElementById('exit-cancel-btn'),
+        exitConfirm: document.getElementById('exit-confirm-btn'),
+    };
+
+    function playBeep(freq = 660, ms = 110) {
+        try {
+            if (!state.audioCtx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                state.audioCtx = new AudioCtx();
+            }
+            if (state.audioCtx.state === 'suspended') {
+                state.audioCtx.resume();
+            }
+            const osc = state.audioCtx.createOscillator();
+            const gain = state.audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.06, state.audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + ms / 1000);
+            osc.connect(gain);
+            gain.connect(state.audioCtx.destination);
+            osc.start();
+            osc.stop(state.audioCtx.currentTime + ms / 1000);
+        } catch {
+            // audio optional
         }
-    })
-    .catch(err => {
-        console.error('Save workout error:', err);
-        window.showMessage('Network error while saving progress.');
-        setTimeout(() => { window.location.href = 'home.php'; }, 3000);
+    }
+
+    function formatClock(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
+    function buildExecutionPlan(exercises) {
+        const plan = [];
+        exercises.forEach((ex, exIdx) => {
+            const totalSets = Math.max(1, Number(ex.sets || 1));
+            const restSec = Math.max(10, Number(ex.rest_seconds || 20));
+            const isTimed = Boolean(ex.duration_seconds);
+
+            for (let setNum = 1; setNum <= totalSets; setNum++) {
+                plan.push({
+                    kind: 'exercise',
+                    exercise: ex,
+                    setNum,
+                    totalSets,
+                    isTimed,
+                    duration: isTimed ? Number(ex.duration_seconds) : 0,
+                    reps: ex.reps ? Number(ex.reps) : 12,
+                });
+
+                const isVeryLast = (exIdx === exercises.length - 1) && (setNum === totalSets);
+                if (!isVeryLast) {
+                    const nextLabel = setNum < totalSets
+                        ? `${ex.exercise_name} (Set ${setNum + 1})`
+                        : exercises[exIdx + 1].exercise_name;
+                    plan.push({
+                        kind: 'rest',
+                        exercise: setNum < totalSets ? ex : exercises[exIdx + 1],
+                        duration: restSec,
+                        nextLabel,
+                    });
+                }
+            }
+        });
+        return plan;
+    }
+
+    async function init() {
+        await initUserContext();
+        try {
+            const prof = await apiFetch('../php/api/user/get_profile.php');
+            if (prof.profile?.weight_kg) {
+                state.userWeightKg = Number(prof.profile.weight_kg);
+            }
+        } catch {
+            // fallback to 70kg
+        }
+
+        let exercises = [];
+        if (planKey && sessionStorage.getItem(planKey)) {
+            try {
+                const stored = JSON.parse(sessionStorage.getItem(planKey));
+                if (Array.isArray(stored)) {
+                    exercises = stored;
+                } else if (stored && Array.isArray(stored.exercises)) {
+                    exercises = stored.exercises;
+                    if (stored.title) state.workoutTitle = stored.title;
+                }
+            } catch {
+                exercises = [];
+            }
+        }
+
+        if (exercises.length === 0) {
+            const type = urlParams.get('type') || 'beginner';
+            const apiParams = new URLSearchParams(window.location.search);
+            apiParams.set('type', type);
+            try {
+                const res = await apiFetch(`../php/api/workouts/generate_workout.php?${apiParams.toString()}`);
+                exercises = res.workout || [];
+                state.workoutTitle = type === 'custom'
+                    ? `${urlParams.get('muscle') || 'Custom'} Workout`
+                    : `${type.charAt(0).toUpperCase() + type.slice(1)} Workout`;
+            } catch (err) {
+                showToast(err.message || 'Could not load workout plan.', 'error');
+                if (dom.exerciseName) dom.exerciseName.textContent = 'Plan Unavailable';
+                return;
+            }
+        }
+
+        state.steps = buildExecutionPlan(exercises);
+        if (dom.workoutTitle) dom.workoutTitle.textContent = state.workoutTitle;
+        loadStep(0);
+    }
+
+    function stopTimer() {
+        if (state.timerId) {
+            window.clearInterval(state.timerId);
+            state.timerId = null;
+        }
+    }
+
+    function updateTelemetryBar() {
+        if (dom.kcalPill) dom.kcalPill.textContent = `${Math.round(state.totalCalories)} kcal`;
+        if (dom.elapsedPill) dom.elapsedPill.textContent = formatClock(state.totalActiveSeconds);
+        const pct = state.steps.length > 0 ? Math.round(((state.stepIndex + 1) / state.steps.length) * 100) : 0;
+        if (dom.progressFill) dom.progressFill.style.width = `${pct}%`;
+        if (dom.progressBar) dom.progressBar.setAttribute('aria-valuenow', String(pct));
+    }
+
+    function updateRing(fraction) {
+        if (!dom.ringFill) return;
+        const clamped = Math.max(0, Math.min(1, fraction));
+        dom.ringFill.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - clamped));
+    }
+
+    function loadStep(index) {
+        stopTimer();
+        if (index < 0) index = 0;
+        if (index >= state.steps.length) {
+            finishWorkout();
+            return;
+        }
+
+        state.stepIndex = index;
+        state.isPaused = false;
+        state.stepElapsedSeconds = 0;
+        setBtnContent(dom.pauseBtn, 'bx-pause', 'Pause');
+
+        const step = state.steps[index];
+        const nextStep = state.steps[index + 1];
+
+        if (dom.progressLabel) {
+            dom.progressLabel.textContent = `Step ${index + 1} of ${state.steps.length}`;
+        }
+        if (dom.prevBtn) dom.prevBtn.disabled = index === 0;
+
+        clearEl(dom.visualContainer);
+        dom.visualContainer?.classList.toggle('is-paused', step.kind === 'rest');
+        dom.visualContainer?.appendChild(renderExerciseSvg(step.exercise?.image_url, { alt: step.exercise?.exercise_name || 'Exercise' }));
+
+        if (step.kind === 'rest') {
+            state.stepDuration = step.duration;
+            state.timeLeft = step.duration;
+            if (dom.phasePill) dom.phasePill.textContent = 'Recovery Interval';
+            if (dom.muscleBadge) dom.muscleBadge.textContent = 'Rest';
+            if (dom.setBadge) dom.setBadge.textContent = 'Recover';
+            if (dom.exerciseName) dom.exerciseName.textContent = 'Rest & Breathe';
+            if (dom.exerciseDesc) dom.exerciseDesc.textContent = `Up next: ${step.nextLabel}`;
+            if (dom.modeLabel) dom.modeLabel.textContent = 'Rest Timer';
+            if (dom.upNext) dom.upNext.textContent = `Next: ${step.nextLabel}`;
+            if (dom.add15Btn) dom.add15Btn.hidden = false;
+            if (dom.quicklogWrap) dom.quicklogWrap.hidden = true;
+            setBtnContent(dom.nextBtn, 'bx-skip-next', 'Skip Rest', true);
+            if (dom.mainMetric) dom.mainMetric.textContent = formatClock(state.timeLeft);
+            if (dom.subMetric) dom.subMetric.textContent = 'Seconds Left';
+            updateRing(1);
+        } else {
+            const ex = step.exercise;
+            if (dom.phasePill) dom.phasePill.textContent = ex.type || 'Training';
+            if (dom.muscleBadge) dom.muscleBadge.textContent = ex.muscle_group || 'Full Body';
+            if (dom.setBadge) dom.setBadge.textContent = `Set ${step.setNum} of ${step.totalSets}`;
+            if (dom.exerciseName) dom.exerciseName.textContent = ex.exercise_name;
+            if (dom.exerciseDesc) dom.exerciseDesc.textContent = ex.description || '';
+            if (dom.upNext) {
+                dom.upNext.textContent = nextStep ? `Next: ${nextStep.kind === 'rest' ? 'Rest' : nextStep.exercise.exercise_name}` : 'Final Step';
+            }
+
+            const showQuickLog = ex.type === 'Strength';
+            if (dom.quicklogWrap) {
+                dom.quicklogWrap.hidden = !showQuickLog;
+                if (showQuickLog) {
+                    const unit = getUserUnits();
+                    if (dom.quicklogWeight) dom.quicklogWeight.placeholder = `Weight (${unit})`;
+                    if (dom.quicklogReps) dom.quicklogReps.value = String(step.reps || 12);
+                    if (dom.quicklogStatus) dom.quicklogStatus.textContent = '';
+                }
+            }
+
+            if (step.isTimed) {
+                state.stepDuration = step.duration;
+                state.timeLeft = step.duration;
+                if (dom.modeLabel) dom.modeLabel.textContent = 'Timed Drill';
+                if (dom.add15Btn) dom.add15Btn.hidden = false;
+                setBtnContent(dom.nextBtn, 'bx-skip-next', 'Skip', true);
+                if (dom.mainMetric) dom.mainMetric.textContent = formatClock(state.timeLeft);
+                if (dom.subMetric) dom.subMetric.textContent = 'Remaining';
+                updateRing(1);
+            } else {
+                state.stepDuration = 0;
+                state.timeLeft = 0;
+                if (dom.modeLabel) dom.modeLabel.textContent = 'Rep Target';
+                if (dom.add15Btn) dom.add15Btn.hidden = true;
+                setBtnContent(dom.nextBtn, 'bx-check', 'Complete Set', true);
+                if (dom.mainMetric) dom.mainMetric.textContent = `${step.reps} REPS`;
+                if (dom.subMetric) dom.subMetric.textContent = `Active: 00:00`;
+                updateRing(1);
+            }
+        }
+
+        updateTelemetryBar();
+        startTicker();
+    }
+
+    function startTicker() {
+        stopTimer();
+        state.timerId = window.setInterval(() => {
+            if (state.isPaused || state.isFinished) return;
+            const step = state.steps[state.stepIndex];
+            if (!step) return;
+
+            if (step.kind === 'rest') {
+                state.timeLeft -= 1;
+                if (state.timeLeft > 0 && state.timeLeft <= 3) playBeep(540, 80);
+                if (dom.mainMetric) dom.mainMetric.textContent = formatClock(state.timeLeft);
+                updateRing(state.stepDuration > 0 ? state.timeLeft / state.stepDuration : 0);
+                if (state.timeLeft <= 0) {
+                    playBeep(880, 180);
+                    loadStep(state.stepIndex + 1);
+                }
+                return;
+            }
+
+            // Exercise step (both timed AND rep-based accumulate real active seconds + MET calories)
+            const met = Number(step.exercise?.met_value || 4.0);
+            state.totalActiveSeconds += 1;
+            state.stepElapsedSeconds += 1;
+            state.totalCalories += (met * state.userWeightKg * 3.5) / 12000;
+
+            if (step.isTimed) {
+                state.timeLeft -= 1;
+                if (state.timeLeft > 0 && state.timeLeft <= 3) playBeep(540, 80);
+                if (dom.mainMetric) dom.mainMetric.textContent = formatClock(state.timeLeft);
+                updateRing(state.stepDuration > 0 ? state.timeLeft / state.stepDuration : 0);
+                if (state.timeLeft <= 0) {
+                    playBeep(880, 180);
+                    loadStep(state.stepIndex + 1);
+                }
+            } else {
+                if (dom.subMetric) dom.subMetric.textContent = `Active: ${formatClock(state.stepElapsedSeconds)}`;
+            }
+
+            updateTelemetryBar();
+        }, 1000);
+    }
+
+    async function finishWorkout() {
+        if (state.isFinished) return;
+        state.isFinished = true;
+        stopTimer();
+        playBeep(960, 240);
+
+        if (dom.activeStage) dom.activeStage.hidden = true;
+        if (dom.summaryStage) dom.summaryStage.hidden = false;
+        if (dom.exitBtn) dom.exitBtn.hidden = true;
+
+        const durationToSave = Math.max(10, state.totalActiveSeconds);
+        const caloriesToSave = Number(Math.max(1, state.totalCalories).toFixed(1));
+
+        document.getElementById('summary-duration').textContent = formatClock(durationToSave);
+        document.getElementById('summary-calories').textContent = `${Math.round(caloriesToSave)} kcal`;
+
+        try {
+            const res = await apiFetch('../php/api/workouts/save_workout.php', {
+                method: 'POST',
+                body: JSON.stringify({
+                    name: state.workoutTitle,
+                    duration: durationToSave,
+                    calories: caloriesToSave,
+                    local_date: formatLocalDateKey(),
+                    local_hour: new Date().getHours(),
+                    overload_entries: state.overloadEntries,
+                }),
+            });
+
+            if (planKey) sessionStorage.removeItem(planKey);
+            document.getElementById('summary-streak').textContent = `Streak: ${res.streak_current || 1} day(s)`;
+            document.getElementById('summary-total').textContent = String(res.total_workouts || 1);
+            document.getElementById('summary-sub').textContent = state.overloadEntries.length > 0
+                ? `Session saved along with ${state.overloadEntries.length} overload log(s)!`
+                : 'Session saved to your training log.';
+            showToast('Workout saved!', 'success');
+        } catch (err) {
+            document.getElementById('summary-sub').textContent = err.message || 'Could not save workout.';
+            showToast(err.message || 'Failed to save workout', 'error');
+        }
+    }
+
+    dom.prevBtn?.addEventListener('click', () => {
+        if (!state.isFinished) loadStep(state.stepIndex - 1);
     });
-  }
 
-  function calculateCalories() {
-    const cur = state.executionPlan[state.currentStepIndex];
-    if (cur?.met_value) state.totalCaloriesBurned += (cur.met_value * state.userWeightKg * 3.5) / 12000;
-  }
+    dom.nextBtn?.addEventListener('click', () => {
+        if (!state.isFinished) loadStep(state.stepIndex + 1);
+    });
 
-  function updateVisuals(ex) {
-    const { videoPlayer, placeholderImg, placeholderText } = UIElements.visual;
-    if (ex?.image_url) {
-      const src = window.getAvatarPath(ex.image_url).replace('default_avatar.png', 'exercises/placeholder.png');
-      const isVideo = src.endsWith('.mp4') || src.endsWith('.webm');
-      videoPlayer.style.display = isVideo ? 'block' : 'none';
-      placeholderImg.style.display = isVideo ? 'none' : 'block';
-      placeholderText.style.display = 'none';
-      if (isVideo) { if (videoPlayer.src !== src) videoPlayer.src = src; videoPlayer.play().catch(() => {}); }
-      else placeholderImg.src = src;
-    } else {
-      videoPlayer.style.display = 'none';
-      placeholderImg.style.display = 'none';
-      placeholderText.style.display = 'block';
-      placeholderText.textContent = ex ? "No visual available" : "Take a breather 💪";
-    }
-  }
+    dom.pauseBtn?.addEventListener('click', () => {
+        if (state.isFinished) return;
+        state.isPaused = !state.isPaused;
+        const step = state.steps[state.stepIndex];
+        dom.visualContainer?.classList.toggle('is-paused', state.isPaused || step?.kind === 'rest');
+        setBtnContent(dom.pauseBtn, state.isPaused ? 'bx-play' : 'bx-pause', state.isPaused ? 'Resume' : 'Pause');
+    });
 
-  function formatTime(s) {
-    const mins = Math.floor(s / 60);
-    return `${String(mins).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-  }
+    dom.add15Btn?.addEventListener('click', () => {
+        if (state.isFinished) return;
+        state.timeLeft += 15;
+        state.stepDuration = Math.max(state.stepDuration, state.timeLeft);
+        if (dom.mainMetric) dom.mainMetric.textContent = formatClock(state.timeLeft);
+    });
 
-  function handleWorkoutError(msg) {
-    clearInterval(state.timerInterval);
-    UIElements.exerciseName.textContent = "Error";
-    UIElements.visual.container.innerHTML = `<div style="padding: 30px;">${msg}</div>`;
-    UIElements.nav.container.innerHTML = `<button onclick="window.location.href='home.php'" class="btn btn-primary">Go Home</button>`;
-  }
+    dom.quicklogSaveBtn?.addEventListener('click', () => {
+        const step = state.steps[state.stepIndex];
+        if (!step || step.kind !== 'exercise') return;
+        const unit = getUserUnits();
+        const rawW = parseFloat(dom.quicklogWeight?.value || '');
+        const reps = parseInt(dom.quicklogReps?.value || '', 10);
+        if (!Number.isFinite(rawW) || rawW <= 0 || !Number.isInteger(reps) || reps <= 0) {
+            showToast('Enter a valid weight and rep count to log.', 'error');
+            return;
+        }
+        const weightKg = toKg(rawW, unit);
+        state.overloadEntries.push({
+            exercise_id: step.exercise.id,
+            exercise_name: step.exercise.exercise_name,
+            weight_kg: weightKg,
+            reps,
+        });
+        if (dom.quicklogStatus) {
+            dom.quicklogStatus.textContent = `Queued: ${rawW} ${unit} × ${reps}`;
+        }
+        showToast('Set queued for progressive overload log.', 'success');
+    });
 
-  function bindEventListeners() {
-    UIElements.nav.nextBtn.onclick    = goToNextStep;
-    UIElements.nav.prevBtn.onclick    = goToPrevStep;
-    UIElements.nav.repeatBtn.onclick  = repeatCurrentExercise;
-    UIElements.nav.addRestBtn.onclick = addRestTime;
-    UIElements.nav.pauseBtn.onclick   = togglePause;
-    UIElements.nav.exitBtn.onclick    = exitWorkout;
-
-    // Modal buttons
-    if (UIElements.modal.cancelBtn)  UIElements.modal.cancelBtn.onclick  = closeExitModal;
-    if (UIElements.modal.confirmBtn) UIElements.modal.confirmBtn.onclick = confirmExit;
-
-    // Close on overlay click (outside the card)
-    if (UIElements.modal.overlay) {
-      UIElements.modal.overlay.addEventListener('click', (e) => {
-        if (e.target === UIElements.modal.overlay) closeExitModal();
-      });
+    // Exit Modal
+    function setModalOpen(open) {
+        if (!dom.exitModal) return;
+        dom.exitModal.hidden = !open;
+        dom.exitModal.classList.toggle('is-open', open);
     }
 
-    // Keyboard Shortcuts (Arrow keys & Space) and Escape key
+    dom.exitBtn?.addEventListener('click', () => {
+        state.isPaused = true;
+        setModalOpen(true);
+    });
+    dom.exitCancel?.addEventListener('click', () => {
+        setModalOpen(false);
+        state.isPaused = false;
+    });
+    dom.exitConfirm?.addEventListener('click', () => {
+        stopTimer();
+        window.location.href = 'home.php';
+    });
+
     document.addEventListener('keydown', (e) => {
-      if (UIElements.modal.overlay?.classList.contains('visible')) {
-        if (e.key === 'Escape') closeExitModal();
-        return;
-      }
-      if (e.key === 'ArrowRight') { e.preventDefault(); goToNextStep(); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); goToPrevStep(); }
-      else if (e.key === ' ') { e.preventDefault(); togglePause(); }
-      else if (e.key === 'Escape') exitWorkout();
+        if (state.isFinished) return;
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '')) return;
+        if (e.code === 'Space') {
+            e.preventDefault();
+            dom.pauseBtn?.click();
+        } else if (e.code === 'ArrowRight') {
+            loadStep(state.stepIndex + 1);
+        } else if (e.code === 'ArrowLeft') {
+            loadStep(state.stepIndex - 1);
+        }
     });
 
-    // Touch Swipe Gestures
-    let touchStartX = 0;
-    let touchEndX = 0;
-    const swipeArea = document.querySelector('.live-workout-container');
-    if (swipeArea) {
-      swipeArea.addEventListener('touchstart', e => { touchStartX = e.changedTouches[0].screenX; }, {passive: true});
-      swipeArea.addEventListener('touchend', e => {
-        touchEndX = e.changedTouches[0].screenX;
-        const diff = touchEndX - touchStartX;
-        if (diff < -50) goToNextStep();      // Swipe left -> Next
-        else if (diff > 50) goToPrevStep();  // Swipe right -> Prev
-      }, {passive: true});
-    }
-  }
-  init();
+    init();
 });

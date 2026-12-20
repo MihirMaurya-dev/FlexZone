@@ -1,46 +1,67 @@
 <?php
+declare(strict_types=1);
+
 define('FLEXZONE_APP', true);
 require_once '../../config/db_connection.php';
+
+$jsonBody = str_contains((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') ? readJsonBody() : null;
 $conn = getVerifiedConnection();
-$userId = getRequiredUserId();
+$userId = getRequiredUserId(['POST'], $jsonBody);
 
-// Auto-create table if missing
-$conn->query("CREATE TABLE IF NOT EXISTS progressive_overload (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    user_id INT NOT NULL,
-    exercise_name VARCHAR(100) NOT NULL,
-    weight DECIMAL(6,2) NOT NULL,
-    reps INT NOT NULL,
-    estimated_1rm DECIMAL(6,2) NOT NULL,
-    log_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-)");
+$aliasMap = [
+    'Bench Press' => 'Barbell Bench Press',
+    'Squat' => 'Barbell Squat',
+    'Deadlift' => 'Barbell Deadlift',
+    'Overhead Press' => 'Barbell Military Press',
+    'Barbell Row' => 'Bent Over Rows',
+    'Pull-up' => 'Pull-ups',
+    'Pull-up (Weighted)' => 'Pull-ups',
+];
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendJsonResponse('error', null, 'Invalid request method');
+$rawExercise = validateString($jsonBody['exercise_name'] ?? $_POST['exercise_name'] ?? '', 1, 100);
+$rawWeight = validateFloat($jsonBody['weight'] ?? $_POST['weight'] ?? null, 0.5, 2000.0);
+$reps = validateInt($jsonBody['reps'] ?? $_POST['reps'] ?? null, 1, 200);
+$unit = validateEnum($jsonBody['unit'] ?? $_POST['unit'] ?? 'kg', ['kg', 'lbs']) ?? 'kg';
+
+if ($rawExercise === null || $rawWeight === null || $reps === null) {
+    sendJsonResponse('error', null, 'Valid exercise name, positive weight, and reps (1–200) are required.', 400);
 }
 
-$exercise = sanitizeInput($_POST['exercise_name'] ?? '');
-$weight = sanitizeInput($_POST['weight'] ?? '', 'float');
-$reps = sanitizeInput($_POST['reps'] ?? '', 'int');
+$exerciseName = $aliasMap[$rawExercise] ?? $rawExercise;
+$weightKg = $unit === 'lbs' ? round($rawWeight / 2.20462, 2) : round($rawWeight, 2);
 
-if (!$exercise || $weight <= 0 || $reps <= 0) {
-    sendJsonResponse('error', null, 'Invalid input. Weight and Reps must be greater than 0.');
+if ($weightKg <= 0 || $weightKg > 1000) {
+    sendJsonResponse('error', null, 'Weight must be between 0.5 kg and 1000 kg.', 400);
 }
 
-// Epley Formula for 1RM: w * (1 + r/30)
-$estimated_1rm = $weight * (1 + ($reps / 30));
+// Epley formula (at 1 rep, estimated 1RM equals weight lifted)
+$estimated1rm = $reps === 1 ? $weightKg : round($weightKg * (1 + ($reps / 30)), 2);
+$estimated1rm = min($estimated1rm, 9999.99);
 
-$sql = "INSERT INTO progressive_overload (user_id, exercise_name, weight, reps, estimated_1rm) VALUES (?, ?, ?, ?, ?)";
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("isdid", $userId, $exercise, $weight, $reps, $estimated_1rm);
+try {
+    $exStmt = $conn->prepare("SELECT id FROM exercises WHERE LOWER(exercise_name) = LOWER(?) LIMIT 1");
+    $exStmt->bind_param('s', $exerciseName);
+    $exStmt->execute();
+    $exRow = $exStmt->get_result()->fetch_assoc();
+    $exStmt->close();
+    $exerciseId = $exRow ? (int)$exRow['id'] : null;
 
-if ($stmt->execute()) {
-    sendJsonResponse('success', null, 'Progressive overload entry saved!');
-} else {
-    error_log("Save overload error: " . $stmt->error);
-    sendJsonResponse('error', null, 'Database error');
+    $stmt = $conn->prepare(
+        "INSERT INTO progressive_overload (user_id, exercise_id, exercise_name, weight, reps, estimated_1rm)
+         VALUES (?, ?, ?, ?, ?, ?)"
+    );
+    $stmt->bind_param('iisdid', $userId, $exerciseId, $exerciseName, $weightKg, $reps, $estimated1rm);
+    $stmt->execute();
+    $entryId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    sendJsonResponse('success', [
+        'id' => $entryId,
+        'exercise_name' => $exerciseName,
+        'weight_kg' => $weightKg,
+        'estimated_1rm' => $estimated1rm,
+    ], 'Progressive overload entry saved!', 201);
+} catch (Throwable $e) {
+    error_log('Save overload error: ' . $e->getMessage());
+    sendJsonResponse('error', null, 'Failed to save progressive overload entry', 500);
 }
-$stmt->close();
-$conn->close();
-?>

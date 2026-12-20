@@ -1,0 +1,217 @@
+/* =========================================================
+   Ronas-Inspired Athletic Onboarding (pages/onboarding.php)
+   ========================================================= */
+
+.onboarding-shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px 16px 48px;
+    background:
+        radial-gradient(700px 420px at 50% 0%, rgba(var(--accent-rgb), 0.1), transparent 65%),
+        var(--bg);
+}
+
+.onboarding-card {
+    width: 100%;
+    max-width: 680px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-xl);
+    padding: clamp(22px, 4vw, 38px);
+    box-shadow: var(--shadow-md);
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.onboarding-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.step-progress {
+    width: 100%;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    overflow: hidden;
+}
+
+.step-progress-fill {
+    height: 100%;
+    width: 25%;
+    background: var(--accent);
+    border-radius: var(--radius-pill);
+    transition: width 0.25s ease;
+}
+
+.onboarding-step[hidden] {
+    display: none;
+}
+
+.ruler-widget {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.ruler-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.ruler-readout {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.ruler-num {
+    font-family: var(--font-display);
+    font-size: 2.3rem;
+    font-weight: 700;
+    color: var(--accent-text);
+    line-height: 1;
+}
+
+.ruler-track {
+    position: relative;
+    overflow-x: auto;
+    display: flex;
+    align-items: flex-end;
+    height: 54px;
+    padding: 0 50%;
+    scrollbar-width: none;
+    cursor: grab;
+    border-bottom: 1px solid var(--border);
+}
+
+.ruler-track::-webkit-scrollbar {
+    display: none;
+}
+
+.ruler-track:focus-visible {
+    outline: 2px solid var(--accent);
+    border-radius: var(--radius-sm);
+}
+
+.ruler-ticks {
+    display: flex;
+    align-items: flex-end;
+}
+
+.ruler-tick {
+    width: 12px;
+    height: 16px;
+    border-left: 1px solid var(--border-strong);
+    position: relative;
+    flex-shrink: 0;
+}
+
+.ruler-tick.major {
+    height: 30px;
+    border-left: 2px solid var(--text-muted);
+}
+
+.ruler-tick-lbl {
+    position: absolute;
+    bottom: 34px;
+    left: 0;
+    transform: translateX(-50%);
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--text-dim);
+    white-space: nowrap;
+}
+
+.ruler-pointer {
+    width: 2px;
+    height: 14px;
+    background: var(--accent);
+    margin: -14px auto 0;
+}
+
+/* Accessible Radio Cards */
+.choice-grid {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.choice-grid.cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.choice-grid.cols-1 {
+    grid-template-columns: 1fr;
+}
+
+.choice-card {
+    position: relative;
+    display: block;
+}
+
+.choice-card input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+.choice-face {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+    cursor: pointer;
+}
+
+.choice-face i {
+    font-size: 1.45rem;
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.choice-card input[type="radio"]:focus-visible + .choice-face {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.choice-card input[type="radio"]:checked + .choice-face {
+    border-color: var(--accent);
+    background: rgba(var(--accent-rgb), 0.1);
+}
+
+.choice-card input[type="radio"]:checked + .choice-face i {
+    color: var(--accent-text);
+}
+
+.step-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 8px;
+}
+
+@media (max-width: 600px) {
+    .choice-grid,
+    .choice-grid.cols-3 {
+        grid-template-columns: 1fr;
+    }
+}

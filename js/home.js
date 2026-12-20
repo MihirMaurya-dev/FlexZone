@@ -1,226 +1,239 @@
-document.addEventListener('DOMContentLoaded', function() {
-    const usernameEl = document.getElementById('username');
-    const startButtons = document.querySelectorAll('.workout-option');
+import { apiFetch } from './core/api.js';
+import { showToast } from './core/dom.js';
+import { formatLocalDateKey, parseDateSafe, readScopedJson, writeScopedJson } from './core/state.js';
+
+const QUOTES = [
+    'Discipline is choosing between what you want now and what you want most.',
+    'Small daily reps compound into undeniable strength.',
+    'Leave every session stronger than you walked in.',
+    'Precision in movement beats ego on the bar.',
+    'Consistency builds the engine; intensity sharpens it.',
+];
+
+const CHALLENGES = [
+    'Complete 30 bodyweight squats before noon.',
+    'Hold a 60-second plank with steady breathing.',
+    'Add 15 push-ups after your main workout.',
+    'Take a brisk 15-minute recovery walk today.',
+    'Hit 50 jumping jacks as a mid-day energy reset.',
+];
+
+const RING_CIRCUMFERENCE = 238.76;
+const HYDRATION_TARGET = 8;
+const HYDRATION_MAX = 12;
+
+document.addEventListener('DOMContentLoaded', async () => {
+    const quoteEl = document.getElementById('quote-text');
+    const dateEl = document.getElementById('daily-date-label');
+    if (quoteEl) quoteEl.textContent = QUOTES[new Date().getDate() % QUOTES.length];
+    if (dateEl) {
+        dateEl.textContent = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
     setupWorkoutButtons();
-    updateDailySuggestion();
-    loadRecentActivity();
-    loadDailyQuote();
-    loadWeeklyGoal();
-    window.apiFetch('../php/api/user/get_user.php').then(userData => {
-        if (userData.status === "success") {
-            if (usernameEl) usernameEl.textContent = userData.username;
-            return window.apiFetch('../php/api/user/get_profile.php');
-        } else {
-            window.location.href = 'join.php';
-            throw new Error('User not logged in');
+
+    try {
+        const userRes = await apiFetch('../php/api/user/get_user.php');
+        const userId = userRes.userid;
+        const usernameEl = document.getElementById('home-username');
+        if (usernameEl && userRes.username) usernameEl.textContent = userRes.username;
+
+        const [profileRes, statsRes, historyRes, reminderRes] = await Promise.all([
+            apiFetch('../php/api/user/get_profile.php'),
+            apiFetch('../php/api/user/get_user_stats.php'),
+            apiFetch('../php/api/workouts/get_workout_history.php?limit=1'),
+            apiFetch('../php/api/user/check_reminders.php').catch(() => null),
+        ]);
+
+        if (!profileRes.profile?.height_cm || !profileRes.profile?.weight_kg) {
+            window.location.href = 'onboarding.php';
+            return;
         }
-    }).then(profileData => {
-        if (profileData.status === 'success') {
-            if (!profileData.profile.weight_kg || !profileData.profile.height_cm) {
-                window.location.href = 'onboarding.php';
-                return;
+
+        renderWeeklyGoal(statsRes.stats);
+        renderRecentAndSuggestion(historyRes.history || []);
+        setupDailyChallenge(userId, profileRes.profile.challenge_data);
+        setupHydration(userId, profileRes.profile.hydration_data);
+
+        if (reminderRes && reminderRes.remind && reminderRes.message) {
+            const shownKey = `fz_reminded_${formatLocalDateKey()}`;
+            if (!sessionStorage.getItem(shownKey)) {
+                sessionStorage.setItem(shownKey, '1');
+                showToast(reminderRes.message, 'info', 5000);
             }
-            setupDailyChallenge(profileData.profile.challenge_data);
-            setupHydrationTracker(profileData.profile.hydration_data);
-            checkWorkoutReminders();
         }
-    }).catch(error => {
-        if (error.message !== 'User not logged in') {
-            console.error('Home page setup error:', error);
+    } catch (err) {
+        if (err.message !== 'Authentication required') {
+            console.error('Home initialization error:', err);
+        }
+    }
+});
+
+function setupWorkoutButtons() {
+    document.querySelectorAll('.workout-launch').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const type = btn.getAttribute('data-type') || 'beginner';
+            if (type === 'custom_targeted') {
+                const params = new URLSearchParams();
+                params.set('type', 'custom');
+                params.set('duration', btn.getAttribute('data-duration') || '30');
+                const muscle = btn.getAttribute('data-muscle');
+                const category = btn.getAttribute('data-category');
+                const equipment = btn.getAttribute('data-equipment');
+                if (muscle) params.set('muscle', muscle);
+                if (category) params.set('category', category);
+                if (equipment) params.set('equipment', equipment);
+                window.location.href = `workout_preview.php?${params.toString()}`;
+            } else {
+                window.location.href = `workout_preview.php?type=${encodeURIComponent(type)}`;
+            }
+        });
+    });
+}
+
+function renderWeeklyGoal(stats) {
+    if (!stats) return;
+    const done = stats.workouts_this_week || 0;
+    const goal = stats.weekly_goal || 5;
+    const pct = Math.min(100, Math.round((done / Math.max(1, goal)) * 100));
+
+    const countEl = document.getElementById('weekly-goal-count');
+    const pctEl = document.getElementById('weekly-goal-pct');
+    const ringEl = document.getElementById('weekly-goal-ring');
+
+    if (countEl) countEl.textContent = `${done} / ${goal}`;
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (ringEl) {
+        const offset = RING_CIRCUMFERENCE - (pct / 100) * RING_CIRCUMFERENCE;
+        ringEl.style.strokeDashoffset = String(offset);
+    }
+}
+
+function renderRecentAndSuggestion(history) {
+    const sugEl = document.getElementById('daily-suggestion');
+    const nameEl = document.getElementById('recent-workout-name');
+    const metaEl = document.getElementById('recent-workout-meta');
+
+    const defaultDays = [
+        'Active Mobility & Core • 20 Min',
+        'Chest & Upper Push • 35 Min',
+        'Back & Posterior Pull • 35 Min',
+        'Lower Body Strength • 40 Min',
+        'Shoulders & Arms • 30 Min',
+        'Full Body Conditioning • 35 Min',
+        'Cardio & Core Engine • 25 Min',
+    ];
+
+    let suggestion = defaultDays[new Date().getDay()];
+
+    if (history.length > 0) {
+        const last = history[0];
+        const mins = Math.max(1, Math.round((last.duration_seconds || 0) / 60));
+        const dStr = parseDateSafe(last.log_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        if (nameEl) nameEl.textContent = last.workout_name || 'Workout';
+        if (metaEl) metaEl.textContent = `${dStr} • ${mins} min • ${Math.round(last.calories_burned || 0)} kcal`;
+
+        const lower = (last.workout_name || '').toLowerCase();
+        if (lower.includes('chest') || lower.includes('push')) suggestion = 'Back & Pull Focus • 35 Min';
+        else if (lower.includes('back')) suggestion = 'Legs & Conditioning • 40 Min';
+        else if (lower.includes('leg')) suggestion = 'Upper Push & Core • 35 Min';
+    }
+
+    if (sugEl) sugEl.textContent = suggestion;
+}
+
+function setupDailyChallenge(userId, serverData) {
+    const textEl = document.getElementById('challenge-text');
+    const statusEl = document.getElementById('challenge-status');
+    const btn = document.getElementById('challenge-complete-btn');
+    if (!textEl || !btn) return;
+
+    const today = formatLocalDateKey();
+    let state = (serverData && serverData.date === today)
+        ? serverData
+        : readScopedJson(userId, 'daily_challenge', null);
+
+    if (!state || state.date !== today) {
+        state = {
+            date: today,
+            text: CHALLENGES[new Date().getDate() % CHALLENGES.length],
+            completed: false,
+        };
+        writeScopedJson(userId, 'daily_challenge', state);
+        apiFetch('../php/api/user/sync_daily_data.php', {
+            method: 'POST',
+            body: JSON.stringify({ challenge_data: state }),
+        }).catch(() => {});
+    }
+
+    function render() {
+        textEl.textContent = state.text;
+        if (statusEl) {
+            statusEl.textContent = state.completed ? 'Completed' : 'Pending';
+        }
+        btn.disabled = Boolean(state.completed);
+        btn.textContent = state.completed ? 'Completed Today' : 'Mark Complete';
+    }
+
+    btn.addEventListener('click', async () => {
+        state.completed = true;
+        writeScopedJson(userId, 'daily_challenge', state);
+        render();
+        try {
+            await apiFetch('../php/api/user/sync_daily_data.php', {
+                method: 'POST',
+                body: JSON.stringify({ challenge_data: state }),
+            });
+            showToast('Daily challenge completed!', 'success');
+        } catch (err) {
+            showToast(err.message || 'Could not sync challenge', 'error');
         }
     });
 
-    function setupWorkoutButtons() {
-        startButtons.forEach(button => {
-            button.onclick = (e) => {
-                const type = e.currentTarget.getAttribute('data-type');
-                if (type === 'custom_builder') {
-                    window.location.href = 'custom_workout.php';
-                } else if (type === 'custom_targeted') {
-                    const muscle = e.currentTarget.getAttribute('data-muscle');
-                    const eq = e.currentTarget.getAttribute('data-equipment');
-                    const dur = e.currentTarget.getAttribute('data-duration') || '30';
-                    let url = `workout_preview.php?type=custom&duration=${dur}`;
-                    if(muscle) url += `&muscle=${encodeURIComponent(muscle)}`;
-                    if(eq) url += `&equipment=${encodeURIComponent(eq)}`;
-                    window.location.href = url;
-                } else {
-                    window.location.href = `workout_preview.php?type=${encodeURIComponent(type)}`;
-                }
-            };
-        });
+    render();
+}
+
+function setupHydration(userId, serverData) {
+    const readout = document.getElementById('hydro-readout');
+    const fill = document.getElementById('hydro-fill');
+    const minus = document.getElementById('hydro-minus');
+    const plus = document.getElementById('hydro-plus');
+    if (!readout || !minus || !plus) return;
+
+    const today = formatLocalDateKey();
+    let state = (serverData && serverData.date === today)
+        ? { date: today, count: Number(serverData.count || 0) }
+        : readScopedJson(userId, 'hydration_tracker', { date: today, count: 0 });
+
+    if (state.date !== today) {
+        state = { date: today, count: 0 };
+        writeScopedJson(userId, 'hydration_tracker', state);
     }
 
-    function updateDailySuggestion() {
-        const greetingContainer = document.getElementById('greeting-container');
-        if (!greetingContainer) return;
+    function render() {
+        readout.textContent = `${state.count} / ${HYDRATION_TARGET} cups`;
+        if (fill) {
+            fill.style.width = `${Math.min(100, Math.round((state.count / HYDRATION_TARGET) * 100))}%`;
+        }
+    }
 
-        const defaultDays = ["Active Recovery • 20 Mins", "Chest & Triceps • 45 Mins", "Back & Biceps • 50 Mins", "Leg Day • 50 Mins", "Shoulders & Abs • 40 Mins", "Full Body Intensity • 60 Mins", "Cardio & Core • 30 Mins"];
-        const fallbackSuggestion = defaultDays[new Date().getDay()];
-
-        window.apiFetch('../php/api/workouts/get_workout_history.php?limit=1')
-            .then(data => {
-                if (data.status === 'success' && data.history && data.history.length > 0) {
-                    const lastWorkout = data.history[0].workout_name.toLowerCase();
-                    let suggestion = fallbackSuggestion;
-
-                    if (lastWorkout.includes('chest')) {
-                        suggestion = "Back & Biceps • 50 Mins";
-                    } else if (lastWorkout.includes('back')) {
-                        suggestion = "Leg Day • 50 Mins";
-                    } else if (lastWorkout.includes('leg')) {
-                        suggestion = "Chest & Triceps • 45 Mins";
-                    } else if (lastWorkout.includes('shoulder') || lastWorkout.includes('arm')) {
-                        suggestion = "Cardio & Core • 30 Mins";
-                    } else if (lastWorkout.includes('core') || lastWorkout.includes('abs')) {
-                        suggestion = "Full Body Intensity • 60 Mins";
-                    } else if (lastWorkout.includes('full body') || lastWorkout.includes('intensity')) {
-                        suggestion = "Active Recovery • 20 Mins";
-                    } else {
-                        // For generic "Beginner Workout" etc, suggest something random but complementary
-                        suggestion = "Try a Custom Workout • Target Weaknesses";
-                    }
-
-                    greetingContainer.textContent = suggestion;
-                } else {
-                    greetingContainer.textContent = fallbackSuggestion;
-                }
-            })
-            .catch(() => {
-                greetingContainer.textContent = fallbackSuggestion;
+    async function updateCount(delta) {
+        const next = Math.max(0, Math.min(HYDRATION_MAX, state.count + delta));
+        if (next === state.count) return;
+        state.count = next;
+        writeScopedJson(userId, 'hydration_tracker', state);
+        render();
+        try {
+            await apiFetch('../php/api/user/sync_daily_data.php', {
+                method: 'POST',
+                body: JSON.stringify({ hydration_data: state }),
             });
-    }
-
-    function setupDailyChallenge(serverDataJson) {
-        const challengeText = document.getElementById('challenge-text');
-        const challengeCheckbox = document.getElementById('challenge-checkbox');
-        const challenges = ["Do 50 Pushups", "Hold a plank for 2 min", "Drink 3L of water", "Walk 10,000 steps", "No sugar for 24h", "Do 50 Squats", "Stretch for 15 min"];
-        if (!challengeText || !challengeCheckbox) return;
-        const today = new Date().toDateString();
-        
-        let savedData = JSON.parse(localStorage.getItem('daily_challenge') || '{}');
-        let serverData = {};
-        try { serverData = serverDataJson ? JSON.parse(serverDataJson) : {}; } catch(e){}
-        
-        if (serverData.date === today) {
-            savedData = serverData;
-        }
-
-        const syncData = (data) => {
-            localStorage.setItem('daily_challenge', JSON.stringify(data));
-            window.apiFetch('../php/api/user/sync_daily_data.php', {
-                method: 'POST',
-                body: JSON.stringify({ challenge_data: data })
-            }).catch(e => console.error("Sync error", e));
-        };
-
-        if (savedData.date !== today) {
-            const newData = {
-                date: today,
-                text: challenges[Math.floor(Math.random() * challenges.length)],
-                completed: false
-            };
-            syncData(newData);
-            challengeText.textContent = newData.text;
-            challengeCheckbox.checked = false;
-        } else {
-            challengeText.textContent = savedData.text;
-            challengeCheckbox.checked = savedData.completed;
-            localStorage.setItem('daily_challenge', JSON.stringify(savedData));
-        }
-        
-        challengeCheckbox.onchange = (e) => {
-            const currentData = JSON.parse(localStorage.getItem('daily_challenge'));
-            currentData.completed = e.target.checked;
-            syncData(currentData);
-        };
-    }
-
-    function setupHydrationTracker(serverDataJson) {
-        const currentEl = document.getElementById('hydro-current');
-        const plusBtn = document.getElementById('hydro-plus');
-        const minusBtn = document.getElementById('hydro-minus');
-        if (!currentEl) return;
-        const today = new Date().toDateString();
-        
-        let savedData = JSON.parse(localStorage.getItem('hydration_tracker') || '{}');
-        let serverData = {};
-        try { serverData = serverDataJson ? JSON.parse(serverDataJson) : {}; } catch(e){}
-        
-        if (serverData.date === today) {
-            savedData = serverData;
-        }
-
-        let count = savedData.date === today ? (savedData.count || 0) : 0;
-        
-        const updateDisplay = () => {
-            currentEl.textContent = count;
-            const data = { date: today, count: count };
-            localStorage.setItem('hydration_tracker', JSON.stringify(data));
-            window.apiFetch('../php/api/user/sync_daily_data.php', {
-                method: 'POST',
-                body: JSON.stringify({ hydration_data: data })
-            }).catch(e => console.error("Sync error", e));
-        };
-        
-        currentEl.textContent = count;
-        localStorage.setItem('hydration_tracker', JSON.stringify({ date: today, count: count }));
-        
-        plusBtn.onclick = () => {
-            if (count < 12) count++;
-            updateDisplay();
-        };
-        minusBtn.onclick = () => {
-            if (count > 0) count--;
-            updateDisplay();
-        };
-    }
-
-    function loadRecentActivity() {
-        const container = document.getElementById('recent-workout-content');
-        if (!container) return;
-        window.apiFetch('../php/api/workouts/get_workout_history.php?limit=1').then(data => {
-            if (data.status === 'success' && data.history?.length > 0) {
-                const last = data.history[0];
-                container.innerHTML = ` <p class="recent-name">${last.workout_name || 'Workout'}</p> <p class="recent-details">${new Date(last.log_date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} • ${Math.round(last.duration_seconds / 60)}m • ${last.calories_burned}kcal</p> `;
-            } else {
-                container.innerHTML = `<p class="recent-name">No recent activity</p><p class="recent-details">Time to get moving!</p>`;
-            }
-        }).catch(() => {});
-    }
-    
-    function checkWorkoutReminders() {
-        if (!sessionStorage.getItem('reminder_shown')) {
-            window.apiFetch('../php/api/user/check_reminders.php').then(data => {
-                if (data.status === 'success' && data.remind) {
-                    setTimeout(() => {
-                        window.showMessage("🔔 " + data.message, 'success', 8000);
-                        sessionStorage.setItem('reminder_shown', 'true');
-                    }, 1500);
-                }
-            }).catch(() => {});
+        } catch {
+            // non-blocking background sync
         }
     }
 
-    function loadDailyQuote() {
-        const quoteEl = document.getElementById('quote-text');
-        if (!quoteEl) return;
-        const quotes = ["The only bad workout is the one that didn't happen.", "Motivation is what gets you started. Habit is what keeps you going.", "Your body can stand almost anything. It’s your mind that you have to convince.", "Fitness is not about being better than someone else. It’s about being better than you were yesterday.", "Discipline is doing what needs to be done, even if you don't want to do it."];
-        quoteEl.textContent = `"${quotes[Math.floor(Math.random() * quotes.length)]}"`;
-    }
-
-    function loadWeeklyGoal() {
-        const progressText = document.querySelector('.progress-text span');
-        const progressCircle = document.querySelector('.progress-ring-container circle:last-child');
-        if (!progressText || !progressCircle) return;
-        window.apiFetch('../php/api/user/get_user_stats.php').then(data => {
-            if (data.status === 'success') {
-                const workouts = data.stats.workouts_this_week;
-                const goal = data.stats.weekly_goal || 5;
-                progressText.textContent = `${workouts}/${goal}`;
-                const circumference = 465;
-                progressCircle.style.strokeDashoffset = circumference - (Math.min(workouts / goal, 1) * circumference);
-            }
-        }).catch(() => {});
-    }
-});
+    minus.addEventListener('click', () => updateCount(-1));
+    plus.addEventListener('click', () => updateCount(1));
+    render();
+}

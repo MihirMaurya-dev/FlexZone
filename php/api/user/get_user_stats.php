@@ -1,109 +1,91 @@
 <?php
+declare(strict_types=1);
+
 define('FLEXZONE_APP', true);
 require_once '../../config/db_connection.php';
 
 $conn = getVerifiedConnection();
-$userId = getRequiredUserId();
-$range = isset($_GET['range']) ? (int)$_GET['range'] : 7;
-if (!in_array($range, [7, 30, 90])) $range = 7;
+$userId = getRequiredUserId(['GET']);
 
-$filter = $_GET['filter'] ?? 'all';
-$filterCondition = "";
-if ($filter === '7') {
-    $filterCondition = " AND log_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)";
-} elseif ($filter === '30') {
-    $filterCondition = " AND log_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)";
+$range = validateInt($_GET['range'] ?? 7, 7, 90);
+if ($range === null || !in_array($range, [7, 30, 90], true)) {
+    $range = 7;
 }
 
+$filter = validateEnum($_GET['filter'] ?? 'all', ['all', '7', '30']) ?? 'all';
+$filterCondition = match ($filter) {
+    '7' => " AND log_date >= DATE_SUB(UTC_DATE(), INTERVAL 7 DAY)",
+    '30' => " AND log_date >= DATE_SUB(UTC_DATE(), INTERVAL 30 DAY)",
+    default => '',
+};
+
 try {
-    // Combine Total and Weekly stats into one query
     $statsSql = "
-        SELECT 
-            COALESCE(SUM(duration_seconds), 0) as total_duration,
-            COALESCE(SUM(calories_burned), 0) as total_calories,
-            COUNT(log_id) as total_workouts,
-            COALESCE(SUM(CASE WHEN YEARWEEK(log_date, 1) = YEARWEEK(CURDATE(), 1) THEN 1 ELSE 0 END), 0) as workouts_this_week
-        FROM workout_log 
-        WHERE user_id = ? $filterCondition
+        SELECT
+            COALESCE(SUM(duration_seconds), 0) AS total_duration,
+            COALESCE(SUM(calories_burned), 0) AS total_calories,
+            COUNT(log_id) AS total_workouts,
+            COALESCE(SUM(CASE WHEN YEARWEEK(log_date, 1) = YEARWEEK(UTC_DATE(), 1) THEN 1 ELSE 0 END), 0) AS workouts_this_week
+        FROM workout_log
+        WHERE user_id = ?{$filterCondition}
     ";
-    
     $stmt = $conn->prepare($statsSql);
-    if ($stmt === false) {
-        throw new Exception("Stats prepare failed: " . $conn->error);
-    }
-    $stmt->bind_param("i", $userId);
+    $stmt->bind_param('i', $userId);
     $stmt->execute();
-    $result = $stmt->get_result();
-    $combinedStats = $result->fetch_assoc();
+    $combinedStats = $stmt->get_result()->fetch_assoc() ?: [];
     $stmt->close();
 
-    // Get activity level for weekly goal
-    $userSql = "SELECT activity_level FROM users WHERE id = ?";
-    $stmt = $conn->prepare($userSql);
-    $stmt->bind_param("i", $userId);
-    $stmt->execute();
-    $userRes = $stmt->get_result();
-    $userData = $userRes->fetch_assoc();
-    $stmt->close();
+    $uStmt = $conn->prepare("SELECT activity_level FROM users WHERE id = ? LIMIT 1");
+    $uStmt->bind_param('i', $userId);
+    $uStmt->execute();
+    $userData = $uStmt->get_result()->fetch_assoc() ?: [];
+    $uStmt->close();
 
-    $activityLevel = $userData['activity_level'] ?? 'moderate';
+    $activityLevel = strtolower(trim((string)($userData['activity_level'] ?? 'moderate')));
     $goals = [
         'sedentary' => 3,
-        'light'     => 3,
-        'moderate'  => 5,
-        'active'    => 6
+        'light' => 3,
+        'moderate' => 5,
+        'active' => 6,
+        'very active' => 6,
+        'extra_active' => 7,
     ];
-    $weeklyGoal = $goals[strtolower($activityLevel)] ?? 5;
+    $weeklyGoal = $goals[$activityLevel] ?? 5;
 
-    // Activity data for the selected range
     $dailyStats = [];
     $daysBack = $range - 1;
     for ($i = $daysBack; $i >= 0; $i--) {
-        $date = date('Y-m-d', strtotime("-$i days"));
-        $dailyStats[$date] = [
-            'date' => $date,
-            'duration' => 0
-        ];
+        $date = gmdate('Y-m-d', strtotime("-{$i} days"));
+        $dailyStats[$date] = ['date' => $date, 'duration' => 0];
     }
 
-    $dailySql = "
-        SELECT DATE(log_date) as date, SUM(duration_seconds) as duration 
-        FROM workout_log 
-        WHERE user_id = ? AND log_date >= CURDATE() - INTERVAL ? DAY 
-        GROUP BY DATE(log_date) 
-        ORDER BY DATE(log_date) ASC
-    ";
-    
-    $stmt = $conn->prepare($dailySql);
-    if ($stmt) {
-        $stmt->bind_param("ii", $userId, $daysBack);
-        $stmt->execute();
-        $result = $stmt->get_result();
-        while ($row = $result->fetch_assoc()) {
-            if (isset($dailyStats[$row['date']])) {
-                $dailyStats[$row['date']]['duration'] = (int)$row['duration'];
-            }
+    $dailySql = "SELECT DATE(log_date) AS date, COALESCE(SUM(duration_seconds), 0) AS duration
+                 FROM workout_log
+                 WHERE user_id = ? AND log_date >= DATE_SUB(UTC_DATE(), INTERVAL ? DAY)
+                 GROUP BY DATE(log_date)
+                 ORDER BY DATE(log_date) ASC";
+    $dStmt = $conn->prepare($dailySql);
+    $dStmt->bind_param('ii', $userId, $daysBack);
+    $dStmt->execute();
+    $dRes = $dStmt->get_result();
+    while ($row = $dRes->fetch_assoc()) {
+        if (isset($dailyStats[$row['date']])) {
+            $dailyStats[$row['date']]['duration'] = (int)$row['duration'];
         }
-        $stmt->close();
     }
+    $dStmt->close();
 
-    $stats = [
-        'total_duration' => (int)($combinedStats['total_duration'] ?? 0),
-        'total_calories' => (int)($combinedStats['total_calories'] ?? 0),
-        'total_workouts' => (int)($combinedStats['total_workouts'] ?? 0),
-        'workouts_this_week' => (int)($combinedStats['workouts_this_week'] ?? 0),
-        'weekly_goal' => $weeklyGoal,
-        'activity_data' => array_values($dailyStats)
-    ];
-
-    sendJsonResponse('success', ['stats' => $stats]);
-
-} catch (Exception $e) {
-    error_log("Get user stats error: " . $e->getMessage());
-    sendJsonResponse('error', null, 'Failed to retrieve statistics');
-} finally {
-    if (isset($conn)) {
-        $conn->close();
-    }
+    sendJsonResponse('success', [
+        'stats' => [
+            'total_duration' => (int)($combinedStats['total_duration'] ?? 0),
+            'total_calories' => round((float)($combinedStats['total_calories'] ?? 0), 1),
+            'total_workouts' => (int)($combinedStats['total_workouts'] ?? 0),
+            'workouts_this_week' => (int)($combinedStats['workouts_this_week'] ?? 0),
+            'weekly_goal' => $weeklyGoal,
+            'activity_data' => array_values($dailyStats),
+        ],
+    ]);
+} catch (Throwable $e) {
+    error_log('Get user stats error: ' . $e->getMessage());
+    sendJsonResponse('error', null, 'Failed to retrieve statistics', 500);
 }
-?>

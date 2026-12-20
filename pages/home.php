@@ -1,164 +1,183 @@
 <?php
+declare(strict_types=1);
+
 define('FLEXZONE_APP', true);
-require_once '../php/config/db_connection.php';
-requireLogin();
-include '../includes/header.php';
+$basePath = '../';
+$activePage = 'home';
+$pageTitle = 'Training Hub — FlexZone';
+$bodyClass = 'app-shell';
+$pageCss = 'workout';
+$pageModule = 'home.js';
+
+require_once __DIR__ . '/../includes/head.php';
+requireLogin('join.php');
+require_once __DIR__ . '/../includes/navbar.php';
+
+$username = htmlspecialchars((string)($_SESSION['username'] ?? 'Athlete'), ENT_QUOTES, 'UTF-8');
 ?>
+<main class="app-main">
+    <div class="app-container">
+        <header class="page-header">
+            <div>
+                <div class="page-eyebrow">Performance Hub</div>
+                <h1 class="page-title">Ready To Train, <span id="home-username" class="accent-text"><?php echo $username; ?></span></h1>
+                <p class="page-subtitle" id="quote-text">Consistency compounds faster than intensity alone.</p>
+            </div>
+            <div class="page-actions">
+                <a href="custom_workout.php" class="btn btn-primary">
+                    <i class="bx bx-sliders-alt" aria-hidden="true"></i>
+                    <span>Custom Builder</span>
+                </a>
+            </div>
+        </header>
 
-
-<main class="dashboard" style="position: relative; z-index: 1;">
-    <div class="welcome-message">
-        <h1>Ready to sweat, <span id="username">User</span>?</h1>
-        <p id="greeting-container">Loading...</p>
-    </div>
-
-    <div class="quote-container">
-        <p id="quote-text">"The only bad workout is the one that didn't happen."</p>
-    </div>
-
-    <div class="workout-selector">
-        <h2>Quick Actions</h2>
-        <div class="options-container">
-            <div class="workout-option card-gradient-green" data-type="beginner">
-                <i class='bx bx-leaf'></i>
-                <h3>Beginner</h3>
-                <p>Start journey</p>
-            </div>
-            <div class="workout-option card-gradient-blue" data-type="intermediate">
-                <i class='bx bxs-bolt'></i>
-                <h3>Intermediate</h3>
-                <p>Challenge</p>
-            </div>
-            <div class="workout-option card-gradient-red" data-type="advanced">
-                <i class='bx bx-crown'></i>
-                <h3>Advanced</h3>
-                <p>Mastery</p>
-            </div>
-            <div class="workout-option card-gradient-orange" data-type="custom_builder">
-                <i class='bx bx-dumbbell'></i>
-                <h3>Custom</h3>
-                <p>Build your own routine</p>
-            </div>
-        </div>
-    </div>
-
-    <div class="workout-selector" style="margin-top: 30px;">
-        <h2>Targeted Workouts</h2>
-        <div class="options-container" style="flex-wrap: wrap; gap: 15px;">
-            <div class="workout-option card-gradient-cyan" data-type="custom_targeted" data-muscle="Full Body" data-duration="20" data-equipment="None" style="flex: 1 1 calc(33% - 15px); min-width: 140px;">
-                <i class='bx bxs-hot'></i>
-                <h3>HIIT</h3>
-                <p>High Intensity</p>
-            </div>
-            <div class="workout-option card-gradient-purple" data-type="custom_targeted" data-muscle="Full Body" data-equipment="Barbell,Dumbbell" style="flex: 1 1 calc(33% - 15px); min-width: 140px;">
-                <i class='bx bx-dumbbell'></i>
-                <h3>Powerlifting</h3>
-                <p>Heavy Lifts</p>
-            </div>
-            <div class="workout-option card-gradient-red" data-type="custom_targeted" data-muscle="Arms" style="flex: 1 1 calc(33% - 15px); min-width: 140px;">
-                <i class='bx bx-body'></i>
-                <h3>Arms</h3>
-                <p>Biceps & Triceps</p>
-            </div>
-            <div class="workout-option card-gradient-blue" data-type="custom_targeted" data-muscle="Back" style="flex: 1 1 calc(50% - 15px); min-width: 140px;">
-                <i class='bx bx-accessibility'></i>
-                <h3>Back</h3>
-                <p>Lats & Traps</p>
-            </div>
-            <div class="workout-option card-gradient-green" data-type="custom_targeted" data-muscle="Core" style="flex: 1 1 calc(50% - 15px); min-width: 140px;">
-                <i class='bx bx-layer'></i>
-                <h3>Abs & Core</h3>
-                <p>Six Pack</p>
-            </div>
-            <div class="workout-option card-gradient-orange" data-type="custom_targeted" data-muscle="Chest" style="flex: 1 1 calc(50% - 15px); min-width: 140px;">
-                <i class='bx bx-stop-circle'></i>
-                <h3>Chest</h3>
-                <p>Pecs & Push</p>
-            </div>
-            <div class="workout-option card-gradient-pink" data-type="custom_targeted" data-muscle="Legs" style="flex: 1 1 calc(50% - 15px); min-width: 140px;">
-                <i class='bx bx-walk'></i>
-                <h3>Legs</h3>
-                <p>Quads & Glutes</p>
-            </div>
-            <div class="workout-option card-gradient-cyan" data-type="custom_targeted" data-muscle="Shoulders" style="flex: 1 1 calc(50% - 15px); min-width: 140px;">
-                <i class='bx bx-target-lock'></i>
-                <h3>Shoulders</h3>
-                <p>Delts & Traps</p>
-            </div>
-            <div class="workout-option card-gradient-purple" data-type="custom_targeted" data-muscle="Full Body" style="flex: 1 1 calc(50% - 15px); min-width: 140px;">
-                <i class='bx bx-male'></i>
-                <h3>Full Body</h3>
-                <p>Total Conditioning</p>
-            </div>
-            <div class="workout-option card-gradient-orange" data-type="custom_targeted" data-muscle="Full Body" data-equipment="None" style="flex: 1 1 calc(50% - 15px); min-width: 140px;">
-                <i class='bx bx-street-view'></i>
-                <h3>Bodyweight</h3>
-                <p>No Equipment</p>
-            </div>
-            <div class="workout-option card-gradient-red" data-type="custom_targeted" data-muscle="Full Body" data-category="Cardio" style="flex: 1 1 calc(100% - 15px); min-width: 140px;">
-                <i class='bx bx-run'></i>
-                <h3>Cardio</h3>
-                <p>Endurance & Stamina</p>
-            </div>
-        </div>
-    </div>
-
-    <div class="challenge-card card-gradient-orange" id="daily-challenge-card">
-        <div class="challenge-header">
-            <i class='bx bxs-flame'></i>
-            <h3>Daily Challenge</h3>
-        </div>
-        <p id="challenge-text">Loading...</p>
-        <div class="challenge-check">
-            <input type="checkbox" id="challenge-checkbox">
-            <label for="challenge-checkbox">Mark as Complete</label>
-        </div>
-    </div>
-
-    <div class="main-card card-gradient-indigo">
-        <h2>Weekly Goal</h2>
-        <div class="progress-ring-container">
-            <svg width="160" height="160" viewBox="0 0 160 160">
-                <circle cx="80" cy="80" r="74" fill="none" stroke="var(--border-color)" stroke-width="6" />
-                <circle cx="80" cy="80" r="74" fill="none" stroke="var(--primary-color)" stroke-width="6" stroke-dasharray="465" stroke-dashoffset="465" stroke-linecap="round" transform="rotate(-90 80 80)" />
-            </svg>
-            <div class="progress-text">
-                <span>0/5</span>
-                <small>Workouts</small>
-            </div>
-        </div>
-    </div>
-
-    <div class="mini-widgets-grid">
-        <div class="widget-card hydration-card card-gradient-cyan">
-            <div class="widget-header">
-                <i class='bx bxs-droplet'></i>
-                <h3>Hydration</h3>
-            </div>
-            <div class="hydration-controls">
-                <button id="hydro-minus" class="hydro-btn"><i class='bx bx-minus'></i></button>
-                <div class="hydro-count">
-                    <span id="hydro-current">0</span>
-                    <small>/ 8 cups</small>
+        <section class="bento-grid" aria-label="Daily overview">
+            <!-- Today's Recommended Session -->
+            <article class="card card-accent col-7">
+                <div class="card-header">
+                    <span class="pill pill-accent"><i class="bx bx-bolt-circle" aria-hidden="true"></i> Today's Recommended Split</span>
+                    <span class="mono-num muted" id="daily-date-label">--</span>
                 </div>
-                <button id="hydro-plus" class="hydro-btn"><i class='bx bx-plus'></i></button>
-            </div>
-        </div>
+                <h2 class="display-title" style="font-size:2.1rem;" id="daily-suggestion">Loading session plan...</h2>
+                <p class="muted">Tailored from your recent training log and saved garage equipment.</p>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:auto;">
+                    <button type="button" class="btn btn-primary workout-launch" data-type="intermediate">
+                        <i class="bx bx-play" aria-hidden="true"></i>
+                        <span>Start Recommended</span>
+                    </button>
+                    <a href="custom_workout.php" class="btn btn-secondary">Customize Gear &amp; Time</a>
+                </div>
+            </article>
 
-        <div class="widget-card recent-card card-gradient-pink" onclick="window.location.href='history.php'">
-            <div class="widget-header">
-                <i class='bx bx-history'></i>
-                <h3>Last Workout</h3>
+            <!-- Weekly Goal Ring -->
+            <article class="card col-5">
+                <div class="card-header">
+                    <h2 class="card-title"><i class="bx bx-target-lock" aria-hidden="true"></i> Weekly Goal</h2>
+                    <span class="pill" id="weekly-goal-pct">0%</span>
+                </div>
+                <div class="ring-wrap">
+                    <svg class="ring-svg" viewBox="0 0 92 92" aria-hidden="true">
+                        <circle class="ring-track" cx="46" cy="46" r="38"></circle>
+                        <circle class="ring-fill" id="weekly-goal-ring" cx="46" cy="46" r="38" stroke-dasharray="238.76" stroke-dashoffset="238.76"></circle>
+                    </svg>
+                    <div>
+                        <div class="kpi-value" id="weekly-goal-count">0 / 5</div>
+                        <div class="muted" style="font-size:0.88rem;margin-top:4px;">Sessions completed this week</div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Quick Programs -->
+            <article class="card col-12">
+                <div class="card-header">
+                    <h2 class="card-title"><i class="bx bx-zap" aria-hidden="true"></i> Quick Launch Programs</h2>
+                    <span class="muted" style="font-size:0.85rem;">Uses your saved My Garage equipment</span>
+                </div>
+                <div class="muscle-grid">
+                    <button type="button" class="workout-tile featured workout-launch" data-type="beginner">
+                        <i class="bx bx-walk" aria-hidden="true"></i>
+                        <span class="workout-tile-title">Foundation Flow</span>
+                        <span class="workout-tile-sub">Beginner &bull; ~20 min</span>
+                    </button>
+                    <button type="button" class="workout-tile workout-launch" data-type="intermediate">
+                        <i class="bx bx-dumbbell" aria-hidden="true"></i>
+                        <span class="workout-tile-title">Athletic Engine</span>
+                        <span class="workout-tile-sub">Intermediate &bull; ~35 min</span>
+                    </button>
+                    <button type="button" class="workout-tile workout-launch" data-type="advanced">
+                        <i class="bx bxs-flame" aria-hidden="true"></i>
+                        <span class="workout-tile-title">Peak Output</span>
+                        <span class="workout-tile-sub">Advanced &bull; ~50 min</span>
+                    </button>
+                    <button type="button" class="workout-tile workout-launch" data-type="custom_targeted" data-muscle="Full Body" data-duration="15">
+                        <i class="bx bx-timer" aria-hidden="true"></i>
+                        <span class="workout-tile-title">15-Min Express</span>
+                        <span class="workout-tile-sub">Full Body &bull; Fast Reset</span>
+                    </button>
+                    <button type="button" class="workout-tile workout-launch" data-type="custom_targeted" data-muscle="Full Body" data-category="Cardio" data-duration="25">
+                        <i class="bx bx-run" aria-hidden="true"></i>
+                        <span class="workout-tile-title">Cardio Burn</span>
+                        <span class="workout-tile-sub">HIIT &amp; Conditioning</span>
+                    </button>
+                </div>
+            </article>
+
+            <!-- Targeted Muscle Focus -->
+            <article class="card col-8">
+                <div class="card-header">
+                    <h2 class="card-title"><i class="bx bx-crosshair" aria-hidden="true"></i> Targeted Muscle Splits</h2>
+                    <span class="muted" style="font-size:0.85rem;">30 min focused sessions</span>
+                </div>
+                <div class="muscle-grid">
+                    <button type="button" class="workout-tile workout-launch" data-type="custom_targeted" data-muscle="Chest" data-duration="30">
+                        <i class="bx bx-shield-alt-2" aria-hidden="true"></i>
+                        <span class="workout-tile-title">Chest</span>
+                        <span class="workout-tile-sub">Press &amp; Push</span>
+                    </button>
+                    <button type="button" class="workout-tile workout-launch" data-type="custom_targeted" data-muscle="Back" data-duration="30">
+                        <i class="bx bx-up-arrow-circle" aria-hidden="true"></i>
+                        <span class="workout-tile-title">Back</span>
+                        <span class="workout-tile-sub">Rows &amp; Pulls</span>
+                    </button>
+                    <button type="button" class="workout-tile workout-launch" data-type="custom_targeted" data-muscle="Legs" data-duration="30">
+                        <i class="bx bx-cycling" aria-hidden="true"></i>
+                        <span class="workout-tile-title">Legs</span>
+                        <span class="workout-tile-sub">Squats &amp; Hinges</span>
+                    </button>
+                    <button type="button" class="workout-tile workout-launch" data-type="custom_targeted" data-muscle="Shoulders" data-duration="25">
+                        <i class="bx bx-expand-horizontal" aria-hidden="true"></i>
+                        <span class="workout-tile-title">Shoulders</span>
+                        <span class="workout-tile-sub">Delts &amp; Stability</span>
+                    </button>
+                    <button type="button" class="workout-tile workout-launch" data-type="custom_targeted" data-muscle="Arms" data-duration="25">
+                        <i class="bx bx-dumbbell" aria-hidden="true"></i>
+                        <span class="workout-tile-title">Arms</span>
+                        <span class="workout-tile-sub">Biceps &amp; Triceps</span>
+                    </button>
+                    <button type="button" class="workout-tile workout-launch" data-type="custom_targeted" data-muscle="Core" data-duration="20">
+                        <i class="bx bx-grid-alt" aria-hidden="true"></i>
+                        <span class="workout-tile-title">Core</span>
+                        <span class="workout-tile-sub">Planks &amp; Abs</span>
+                    </button>
+                </div>
+            </article>
+
+            <!-- Daily Readiness: Challenge + Hydration + Last Session -->
+            <div class="col-4" style="display:flex;flex-direction:column;gap:18px;">
+                <article class="card">
+                    <div class="card-header">
+                        <h2 class="card-title"><i class="bx bx-award" aria-hidden="true"></i> Daily Challenge</h2>
+                        <span class="pill pill-accent" id="challenge-status">Pending</span>
+                    </div>
+                    <p id="challenge-text" style="font-weight:600;">Loading today's challenge...</p>
+                    <button type="button" class="btn btn-secondary btn-sm" id="challenge-complete-btn">Mark Complete</button>
+                </article>
+
+                <article class="card">
+                    <div class="card-header">
+                        <h2 class="card-title"><i class="bx bx-droplet" aria-hidden="true"></i> Hydration</h2>
+                        <span class="mono-num" id="hydro-readout">0 / 8 cups</span>
+                    </div>
+                    <div class="hydration-meter" aria-hidden="true">
+                        <div class="hydration-fill" id="hydro-fill"></div>
+                    </div>
+                    <div class="hydration-row">
+                        <button type="button" class="btn btn-secondary btn-icon" id="hydro-minus" aria-label="Decrease water cups"><i class="bx bx-minus" aria-hidden="true"></i></button>
+                        <span class="muted" style="font-size:0.84rem;">Daily Target: 8 cups</span>
+                        <button type="button" class="btn btn-primary btn-icon" id="hydro-plus" aria-label="Increase water cups"><i class="bx bx-plus" aria-hidden="true"></i></button>
+                    </div>
+                </article>
+
+                <a href="history.php" class="card" id="recent-activity-card" style="transition:border-color 0.15s ease;">
+                    <div class="card-header">
+                        <h2 class="card-title"><i class="bx bx-history" aria-hidden="true"></i> Last Session</h2>
+                        <i class="bx bx-right-arrow-alt muted" aria-hidden="true"></i>
+                    </div>
+                    <div id="recent-workout-name" style="font-weight:600;">No workouts logged yet</div>
+                    <div id="recent-workout-meta" class="muted" style="font-size:0.85rem;">Start your first session today.</div>
+                </a>
             </div>
-            <div id="recent-workout-content">
-                <p class="recent-name">No data yet</p>
-                <p class="recent-details">Start your first workout!</p>
-            </div>
-        </div>
+        </section>
     </div>
 </main>
-
-<?php
-include '../includes/navbar.php';
-include '../includes/footer.php';
-?>
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>
