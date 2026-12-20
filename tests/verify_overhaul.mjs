@@ -39,6 +39,11 @@ await check('ES module syntax check (node --check on js/**/*.js)', () => {
     for (const file of jsFiles) {
         execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
     }
+    execFileSync(process.execPath, ['--check', path.join(ROOT, 'sw.js')], { stdio: 'pipe' });
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8'));
+    if (!manifest.start_url || !Array.isArray(manifest.icons) || manifest.icons.length < 2) {
+        throw new Error('manifest.webmanifest missing required start_url or icons');
+    }
 });
 
 // 2. Canonical 100 exercises match between flexzone.sql, upgrade_v2.sql, and svg_library.js
@@ -97,9 +102,9 @@ await check('Canonical EQUIPMENT_CATALOG IDs match WorkoutGenerator.php & save_g
     }
 });
 
-// 4. Zero legacy .html files, zero inline .html navigation links, zero raw innerHTML outside svg_library.js
+// 4. Zero legacy .html files (offline.html is the PWA fallback), zero inline .html links, zero raw innerHTML outside svg_library.js
 await check('No legacy .html links, inline onclick/onsubmit, or unsafe innerHTML in pages/ or js/', () => {
-    const htmlLeftovers = fs.readdirSync(ROOT).filter((f) => f.endsWith('.html'));
+    const htmlLeftovers = fs.readdirSync(ROOT).filter((f) => f.endsWith('.html') && f !== 'offline.html');
     if (htmlLeftovers.length > 0) {
         throw new Error(`Legacy .html files remain at root: ${htmlLeftovers.join(', ')}`);
     }
@@ -156,6 +161,14 @@ await check('All expected CSS, JS, Hero images, and security .htaccess files exi
         'php/core/WorkoutGenerator.php',
         'flexzone.sql',
         'migrations/upgrade_v2.sql',
+        'manifest.webmanifest',
+        'sw.js',
+        'offline.html',
+        'icon.png',
+        'assets/icons/icon-192.png',
+        'assets/icons/icon-512.png',
+        'assets/icons/icon-512-maskable.png',
+        'assets/icons/apple-touch-icon.png',
     ];
     for (const rel of required) {
         if (!fs.existsSync(path.join(ROOT, rel))) {

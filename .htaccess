@@ -1,6 +1,10 @@
 AddDefaultCharset UTF-8
 Options -Indexes
 
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest
+</IfModule>
+
 # Block direct HTTP access to sensitive files and internal directories
 <FilesMatch "\.(sql|env|log|md|bak|ini)$">
     Require all denied
@@ -22,6 +26,7 @@ Options -Indexes
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    Header always set Content-Security-Policy "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
 
     <FilesMatch "\.js$">
         Header set Content-Type "application/javascript; charset=UTF-8"
@@ -30,4 +35,12 @@ Options -Indexes
     <FilesMatch "\.css$">
         Header set Content-Type "text/css; charset=UTF-8"
     </FilesMatch>
+
+    <Files "sw.js">
+        Header set Cache-Control "no-cache, no-store, must-revalidate"
+    </Files>
+
+    <Files "manifest.webmanifest">
+        Header set Cache-Control "max-age=0, must-revalidate"
+    </Files>
 </IfModule>

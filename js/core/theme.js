@@ -2,6 +2,11 @@ import { initUserContext } from './state.js';
 import { initCustomSelects } from './dom.js';
 
 const VALID_THEMES = ['dark', 'oled', 'light'];
+const THEME_COLORS = {
+    dark: '#0A0B0F',
+    oled: '#000000',
+    light: '#F3F5F8',
+};
 
 export function getActiveTheme() {
     try {
@@ -19,6 +24,11 @@ export function applyTheme(theme) {
     root.classList.remove('theme-light', 'theme-oled');
     if (clean === 'light') root.classList.add('theme-light');
     if (clean === 'oled') root.classList.add('theme-oled');
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+        metaTheme.setAttribute('content', THEME_COLORS[clean] || THEME_COLORS.dark);
+    }
 
     try {
         localStorage.setItem('fz_theme', clean);
@@ -97,5 +107,23 @@ document.addEventListener('DOMContentLoaded', () => {
     // Hydrate sidebar user badge & DB settings on pages with app shell
     if (document.querySelector('.app-sidebar')) {
         initUserContext();
+    }
+
+    // Register PWA Service Worker with base-aware scope
+    if ('serviceWorker' in navigator && !window.__fzSwRegistered) {
+        window.__fzSwRegistered = true;
+        const base = document.querySelector('meta[name="app-base"]')?.getAttribute('content') || '';
+        const registerSw = () => {
+            navigator.serviceWorker
+                .register(`${base}sw.js`, { scope: base || './' })
+                .catch(() => {
+                    // Ignore registration errors on unsupported contexts
+                });
+        };
+        if (document.readyState === 'complete') {
+            registerSw();
+        } else {
+            window.addEventListener('load', registerSw, { once: true });
+        }
     }
 });

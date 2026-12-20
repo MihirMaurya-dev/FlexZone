@@ -6,6 +6,24 @@ if (!defined('FLEXZONE_APP')) {
 }
 
 /**
+ * Safely detects an image's MIME type using getimagesize() and optional fileinfo extension.
+ */
+function detectImageMime(string $path): ?string {
+    $imgInfo = @getimagesize($path);
+    $mime = ($imgInfo !== false && !empty($imgInfo['mime'])) ? (string)$imgInfo['mime'] : null;
+
+    if (class_exists('finfo')) {
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $detected = $finfo->file($path);
+        if (is_string($detected) && $detected !== '') {
+            $mime = $detected;
+        }
+    }
+
+    return $mime;
+}
+
+/**
  * Validates, re-encodes (stripping EXIF/polyglot payloads), and saves an uploaded image as WebP (or JPEG fallback).
  */
 function saveProcessedImage(
@@ -34,14 +52,7 @@ function saveProcessedImage(
         throw new RuntimeException('Corrupted or invalid image dimensions');
     }
 
-    $mime = $imgInfo['mime'] ?? null;
-    if (class_exists('finfo')) {
-        $finfo = new finfo(FILEINFO_MIME_TYPE);
-        $detected = $finfo->file($tmpPath);
-        if (is_string($detected) && $detected !== '') {
-            $mime = $detected;
-        }
-    }
+    $mime = detectImageMime($tmpPath);
 
     $allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
     if (!is_string($mime) || !in_array($mime, $allowedMimes, true)) {

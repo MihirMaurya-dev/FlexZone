@@ -2,6 +2,10 @@
 declare(strict_types=1);
 
 if (!defined('FLEXZONE_APP')) {
+    if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
+        http_response_code(403);
+        exit('Direct access forbidden');
+    }
     define('FLEXZONE_APP', true);
 }
 
@@ -98,6 +102,7 @@ function isHttpsRequest(): bool {
 
 function startSecureSession(): void {
     if (session_status() === PHP_SESSION_NONE) {
+        ini_set('session.use_strict_mode', '1');
         ini_set('session.cookie_httponly', '1');
         ini_set('session.use_only_cookies', '1');
         ini_set('session.cookie_secure', isHttpsRequest() ? '1' : '0');

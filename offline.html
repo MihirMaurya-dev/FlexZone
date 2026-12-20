@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0A0B0F">
+    <title>Offline — FlexZone</title>
+    <link rel="icon" type="image/png" href="./assets/icons/icon-192.png">
+    <style>
+        :root { color-scheme: dark; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            padding: 24px;
+            background: #0A0B0F;
+            color: #F4F6FA;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+        }
+        .card {
+            width: 100%;
+            max-width: 440px;
+            background: #141720;
+            border: 1px solid #242A3A;
+            border-radius: 20px;
+            padding: 32px;
+            text-align: center;
+        }
+        .badge {
+            display: inline-grid;
+            place-items: center;
+            width: 56px;
+            height: 56px;
+            border-radius: 14px;
+            background: #C8F135;
+            color: #0A0B0F;
+            font-weight: 800;
+            font-size: 1.25rem;
+            letter-spacing: -0.04em;
+            margin-bottom: 18px;
+        }
+        h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+        p {
+            color: #9AA3B5;
+            line-height: 1.55;
+            font-size: 0.95rem;
+            margin-bottom: 24px;
+        }
+        .actions {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            padding: 11px 20px;
+            font-size: 0.92rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            border: 1px solid transparent;
+        }
+        .btn-primary {
+            background: #C8F135;
+            color: #0A0B0F;
+        }
+        .btn-secondary {
+            background: #1B2030;
+            color: #F4F6FA;
+            border-color: #2B3347;
+        }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <div class="badge" aria-hidden="true">FZ</div>
+        <h1>You're Offline</h1>
+        <p>FlexZone needs a network connection to sync workouts, load your session token, and update telemetry. Reconnect to continue.</p>
+        <div class="actions">
+            <button type="button" class="btn btn-primary" id="fz-offline-retry">Retry Connection</button>
+            <a class="btn btn-secondary" href="./pages/home.php">Back to Hub</a>
+        </div>
+    </main>
+    <script>
+        document.getElementById('fz-offline-retry')?.addEventListener('click', function () {
+            window.location.reload();
+        });
+        window.addEventListener('online', function () {
+            window.location.reload();
+        });
+    </script>
+</body>
+</html>

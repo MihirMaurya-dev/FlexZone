@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 define('FLEXZONE_APP', true);
 require_once '../../config/db_connection.php';
+require_once '../../core/uploads.php';
 
 $conn = getVerifiedConnection();
 $userId = getRequiredUserId(['GET']);
@@ -43,8 +44,7 @@ if (!$baseDir || !$targetPath || !str_starts_with($targetPath, $baseDir . DIRECT
     exit('Not found');
 }
 
-$finfo = new finfo(FILEINFO_MIME_TYPE);
-$mime = $finfo->file($targetPath) ?: 'application/octet-stream';
+$mime = detectImageMime($targetPath) ?? 'application/octet-stream';
 if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
     http_response_code(403);
     exit('Unsupported media type');

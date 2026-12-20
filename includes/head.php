@@ -28,8 +28,15 @@ $csrfToken = getCsrfToken();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="<?php echo $e($csrfToken); ?>">
     <meta name="app-base" content="<?php echo $e($basePath); ?>">
+    <meta name="theme-color" content="#0A0B0F">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FlexZone">
     <title><?php echo $e($pageTitle); ?></title>
     <link rel="icon" type="image/png" href="<?php echo $e($basePath); ?>icon.png">
+    <link rel="apple-touch-icon" href="<?php echo $e($basePath); ?>assets/icons/apple-touch-icon.png">
+    <link rel="manifest" href="<?php echo $e($basePath); ?>manifest.webmanifest">
 
     <script>
         (function () {
@@ -37,8 +44,16 @@ $csrfToken = getCsrfToken();
                 var t = localStorage.getItem('fz_theme') || 'dark';
                 var root = document.documentElement;
                 root.classList.remove('theme-light', 'theme-oled');
-                if (t === 'light') root.classList.add('theme-light');
-                else if (t === 'oled') root.classList.add('theme-oled');
+                var metaTheme = document.querySelector('meta[name="theme-color"]');
+                if (t === 'light') {
+                    root.classList.add('theme-light');
+                    if (metaTheme) metaTheme.setAttribute('content', '#F3F5F8');
+                } else if (t === 'oled') {
+                    root.classList.add('theme-oled');
+                    if (metaTheme) metaTheme.setAttribute('content', '#000000');
+                } else if (metaTheme) {
+                    metaTheme.setAttribute('content', '#0A0B0F');
+                }
                 <?php if (strpos($bodyClass, 'hud-mode') === false): ?>
                 if (localStorage.getItem('fz_sidebar_compact') === '1') {
                     root.classList.add('sidebar-compact');
