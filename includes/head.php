@@ -56,8 +56,10 @@ $csrfToken = getCsrfToken();
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="FlexZone">
     <title><?php echo $e($pageTitle); ?></title>
-    <link rel="icon" type="image/png" href="<?php echo $e($basePath); ?>icon.png">
-    <link rel="apple-touch-icon" href="<?php echo $e($basePath); ?>assets/icons/apple-touch-icon.png">
+    <link rel="icon" type="image/png" href="<?php echo $e($basePath); ?>icon.png?v=<?php echo $ver('icon.png'); ?>">
+    <link rel="icon" type="image/png" sizes="192x192" href="<?php echo $e($basePath); ?>assets/icons/icon-192.png?v=<?php echo $ver('assets/icons/icon-192.png'); ?>">
+    <link rel="shortcut icon" href="<?php echo $e($basePath); ?>favicon.ico?v=<?php echo $ver('favicon.ico'); ?>">
+    <link rel="apple-touch-icon" href="<?php echo $e($basePath); ?>assets/icons/apple-touch-icon.png?v=<?php echo $ver('assets/icons/apple-touch-icon.png'); ?>">
     <link rel="manifest" href="<?php echo $e($basePath); ?>manifest.webmanifest?v=<?php echo $ver('manifest.webmanifest'); ?>">
     <?php if (is_string($importMapJson)): ?>
     <script type="importmap"><?php echo $importMapJson; ?></script>

@@ -3,6 +3,7 @@ Options -Indexes
 
 <IfModule mod_mime.c>
     AddType application/manifest+json .webmanifest
+    AddType image/x-icon .ico
 </IfModule>
 
 # Block direct HTTP access to sensitive files and internal directories

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'flexzone-static-v2';
+const CACHE_NAME = 'flexzone-static-v3';
 
 const APP_SCOPE = self.registration.scope;
 const toScopedUrl = (rel) => new URL(rel, APP_SCOPE).toString();
@@ -7,6 +7,7 @@ const PRECACHE_URLS = [
     'offline.html',
     'manifest.webmanifest',
     'icon.png',
+    'favicon.ico',
     'assets/icons/icon-192.png',
     'assets/icons/icon-512.png',
     'css/tokens.css',
@@ -20,7 +21,7 @@ const PRECACHE_URLS = [
     'js/exercises/svg_library.js',
 ].map(toScopedUrl);
 
-const STATIC_EXT_RE = /\.(?:css|js|png|jpg|jpeg|webp|svg|woff2?|webmanifest|html)$/i;
+const STATIC_EXT_RE = /\.(?:css|js|png|jpg|jpeg|webp|svg|ico|woff2?|webmanifest|html)$/i;
 
 function isExpectedAssetResponse(pathname, res) {
     if (!res || !res.ok || res.type !== 'basic') return false;
@@ -29,7 +30,7 @@ function isExpectedAssetResponse(pathname, res) {
     if (lower.endsWith('.js')) return ct.includes('javascript');
     if (lower.endsWith('.css')) return ct.includes('css');
     if (lower.endsWith('.webmanifest')) return ct.includes('json') || ct.includes('manifest');
-    if (/\.(?:png|jpg|jpeg|webp|svg)$/.test(lower)) return ct.startsWith('image/');
+    if (/\.(?:png|jpg|jpeg|webp|svg|ico)$/.test(lower)) return ct.startsWith('image/');
     if (lower.endsWith('.html')) return ct.includes('text/html');
     return !ct.includes('text/html');
 }
