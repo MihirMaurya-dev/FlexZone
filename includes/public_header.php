@@ -26,6 +26,10 @@ $loggedIn = isLoggedIn();
                 <button type="button" class="theme-pill-btn" data-theme-set="oled" aria-label="AMOLED Pure Black Theme"><i class="bx bxs-circle" aria-hidden="true"></i></button>
                 <button type="button" class="theme-pill-btn" data-theme-set="light" aria-label="Daylight Theme"><i class="bx bx-sun" aria-hidden="true"></i></button>
             </div>
+            <button type="button" class="btn btn-ghost btn-sm pwa-install-btn" data-pwa-install hidden title="Install FlexZone App">
+                <i class="bx bx-download" aria-hidden="true"></i>
+                <span>Install App</span>
+            </button>
             <?php if ($loggedIn): ?>
                 <a href="<?php echo $e($basePath); ?>pages/home.php" class="btn btn-primary btn-sm">Open App</a>
             <?php else: ?>

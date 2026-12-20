@@ -19,6 +19,28 @@ $ver = static function (string $relPath): string {
     $full = FLEXZONE_ROOT . '/' . ltrim($relPath, '/');
     return is_file($full) ? (string)filemtime($full) : '2';
 };
+
+$scriptDir = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');
+$levelsUp = substr_count($basePath, '../');
+while ($levelsUp > 0 && $scriptDir !== '') {
+    $scriptDir = rtrim(str_replace('\\', '/', dirname($scriptDir)), '/');
+    $levelsUp--;
+}
+$appWebRoot = ($scriptDir === '' ? '' : $scriptDir) . '/';
+
+$sharedModules = [
+    'js/core/api.js',
+    'js/core/dom.js',
+    'js/core/state.js',
+    'js/core/theme.js',
+    'js/exercises/svg_library.js',
+];
+$importMapEntries = [];
+foreach ($sharedModules as $mod) {
+    $absMod = $appWebRoot . $mod;
+    $importMapEntries[$absMod] = $absMod . '?v=' . $ver($mod);
+}
+$importMapJson = json_encode(['imports' => $importMapEntries], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
 $csrfToken = getCsrfToken();
 ?>
 <!DOCTYPE html>
@@ -36,7 +58,10 @@ $csrfToken = getCsrfToken();
     <title><?php echo $e($pageTitle); ?></title>
     <link rel="icon" type="image/png" href="<?php echo $e($basePath); ?>icon.png">
     <link rel="apple-touch-icon" href="<?php echo $e($basePath); ?>assets/icons/apple-touch-icon.png">
-    <link rel="manifest" href="<?php echo $e($basePath); ?>manifest.webmanifest">
+    <link rel="manifest" href="<?php echo $e($basePath); ?>manifest.webmanifest?v=<?php echo $ver('manifest.webmanifest'); ?>">
+    <?php if (is_string($importMapJson)): ?>
+    <script type="importmap"><?php echo $importMapJson; ?></script>
+    <?php endif; ?>
 
     <script>
         (function () {

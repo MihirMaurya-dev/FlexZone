@@ -204,10 +204,12 @@
     html.sidebar-compact .nav-link span,
     html.sidebar-compact .sidebar-user-meta,
     html.sidebar-compact .sidebar-footer button[type="submit"] span,
+    html.sidebar-compact .sidebar-footer .pwa-install-btn span,
     body.sidebar-compact .brand-name,
     body.sidebar-compact .nav-link span,
     body.sidebar-compact .sidebar-user-meta,
-    body.sidebar-compact .sidebar-footer button[type="submit"] span {
+    body.sidebar-compact .sidebar-footer button[type="submit"] span,
+    body.sidebar-compact .sidebar-footer .pwa-install-btn span {
         display: none;
     }
 
@@ -246,7 +248,9 @@
     }
 
     html.sidebar-compact .sidebar-footer button[type="submit"],
-    body.sidebar-compact .sidebar-footer button[type="submit"] {
+    html.sidebar-compact .sidebar-footer .pwa-install-btn,
+    body.sidebar-compact .sidebar-footer button[type="submit"],
+    body.sidebar-compact .sidebar-footer .pwa-install-btn {
         width: 46px;
         height: 40px;
         padding: 0;

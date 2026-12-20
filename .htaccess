@@ -30,10 +30,12 @@ Options -Indexes
 
     <FilesMatch "\.js$">
         Header set Content-Type "application/javascript; charset=UTF-8"
+        Header set Cache-Control "no-cache, must-revalidate"
     </FilesMatch>
 
     <FilesMatch "\.css$">
         Header set Content-Type "text/css; charset=UTF-8"
+        Header set Cache-Control "no-cache, must-revalidate"
     </FilesMatch>
 
     <Files "sw.js">

@@ -59,6 +59,11 @@ $dockIds = ['home', 'custom_workout', 'dashboard', 'progress', 'profile'];
             </div>
         </a>
 
+        <button type="button" class="btn btn-ghost btn-sm btn-block pwa-install-btn" data-pwa-install hidden title="Install FlexZone App">
+            <i class="bx bx-download" aria-hidden="true"></i>
+            <span>Install App</span>
+        </button>
+
         <form action="<?php echo $e($basePath); ?>php/auth/logout.php" method="POST">
             <input type="hidden" name="csrf_token" value="<?php echo $e($csrf); ?>">
             <button type="submit" class="btn btn-ghost btn-sm btn-block" title="Sign Out">
@@ -75,6 +80,10 @@ $dockIds = ['home', 'custom_workout', 'dashboard', 'progress', 'profile'];
         <span class="brand-name">FlexZone</span>
     </a>
     <div style="display:flex;align-items:center;gap:8px;">
+        <button type="button" class="btn btn-ghost btn-sm pwa-install-btn" data-pwa-install hidden aria-label="Install FlexZone App" title="Install FlexZone App">
+            <i class="bx bx-download" aria-hidden="true"></i>
+            <span>Install</span>
+        </button>
         <div class="theme-pills" role="group" aria-label="Color Theme">
             <button type="button" class="theme-pill-btn" data-theme-set="dark" aria-label="Obsidian Dark Theme"><i class="bx bx-moon" aria-hidden="true"></i></button>
             <button type="button" class="theme-pill-btn" data-theme-set="oled" aria-label="AMOLED Pure Black Theme"><i class="bx bxs-circle" aria-hidden="true"></i></button>

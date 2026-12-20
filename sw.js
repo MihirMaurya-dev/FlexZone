@@ -1,4 +1,4 @@
-const CACHE_NAME = 'flexzone-static-v1';
+const CACHE_NAME = 'flexzone-static-v2';
 
 const APP_SCOPE = self.registration.scope;
 const toScopedUrl = (rel) => new URL(rel, APP_SCOPE).toString();
@@ -22,11 +22,28 @@ const PRECACHE_URLS = [
 
 const STATIC_EXT_RE = /\.(?:css|js|png|jpg|jpeg|webp|svg|woff2?|webmanifest|html)$/i;
 
+function isExpectedAssetResponse(pathname, res) {
+    if (!res || !res.ok || res.type !== 'basic') return false;
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    const lower = pathname.toLowerCase();
+    if (lower.endsWith('.js')) return ct.includes('javascript');
+    if (lower.endsWith('.css')) return ct.includes('css');
+    if (lower.endsWith('.webmanifest')) return ct.includes('json') || ct.includes('manifest');
+    if (/\.(?:png|jpg|jpeg|webp|svg)$/.test(lower)) return ct.startsWith('image/');
+    if (lower.endsWith('.html')) return ct.includes('text/html');
+    return !ct.includes('text/html');
+}
+
 self.addEventListener('install', (event) => {
     event.waitUntil((async () => {
         const cache = await caches.open(CACHE_NAME);
         await Promise.allSettled(
-            PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: 'reload' })))
+            PRECACHE_URLS.map(async (url) => {
+                const res = await fetch(new Request(url, { cache: 'reload', credentials: 'same-origin' }));
+                if (isExpectedAssetResponse(new URL(url).pathname, res)) {
+                    await cache.put(url, res);
+                }
+            })
         );
         await self.skipWaiting();
     })());
@@ -76,7 +93,7 @@ self.addEventListener('fetch', (event) => {
 
             const networkPromise = fetch(req)
                 .then((res) => {
-                    if (res && res.ok && res.type === 'basic') {
+                    if (isExpectedAssetResponse(url.pathname, res)) {
                         cache.put(req, res.clone());
                     }
                     return res;

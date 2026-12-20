@@ -1,9 +1,9 @@
 {
-  "id": "./pages/home.php",
+  "id": "./",
   "name": "FlexZone — Performance Lab",
   "short_name": "FlexZone",
   "description": "Adaptive garage workouts, live multi-set HUD, 100 animated exercises, and 1RM analytics.",
-  "start_url": "./pages/home.php",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",

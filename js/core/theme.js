@@ -8,6 +8,25 @@ const THEME_COLORS = {
     light: '#F3F5F8',
 };
 
+let deferredInstallPrompt = null;
+
+function setInstallButtonsVisible(visible) {
+    document.querySelectorAll('[data-pwa-install]').forEach((btn) => {
+        btn.hidden = !visible;
+    });
+}
+
+window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    setInstallButtonsVisible(true);
+});
+
+window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    setInstallButtonsVisible(false);
+});
+
 export function getActiveTheme() {
     try {
         const stored = localStorage.getItem('fz_theme');
@@ -45,7 +64,7 @@ export function applyTheme(theme) {
     window.dispatchEvent(new CustomEvent('fz:themechange', { detail: { theme: clean } }));
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+function initThemeAndShell() {
     if (window.__fzThemeDomBound) return;
     window.__fzThemeDomBound = true;
 
@@ -126,4 +145,27 @@ document.addEventListener('DOMContentLoaded', () => {
             window.addEventListener('load', registerSw, { once: true });
         }
     }
-});
+
+    document.querySelectorAll('[data-pwa-install]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            if (!deferredInstallPrompt) return;
+            deferredInstallPrompt.prompt();
+            try {
+                await deferredInstallPrompt.userChoice;
+            } finally {
+                deferredInstallPrompt = null;
+                setInstallButtonsVisible(false);
+            }
+        });
+    });
+
+    if (deferredInstallPrompt) {
+        setInstallButtonsVisible(true);
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initThemeAndShell, { once: true });
+} else {
+    initThemeAndShell();
+}
