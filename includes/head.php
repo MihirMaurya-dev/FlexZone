@@ -11,6 +11,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 $basePath = $basePath ?? '';
 $activePage = $activePage ?? '';
 $pageTitle = $pageTitle ?? 'FlexZone — Performance Lab & Training';
+$pageDescription = $pageDescription ?? 'FlexZone Performance Lab — adaptive garage workouts, live multi-set training HUD, 100 animated exercises, and progressive overload 1RM analytics.';
 $bodyClass = $bodyClass ?? '';
 $pageCss = $pageCss ?? '';
 $loadChartJs = $loadChartJs ?? false;
@@ -48,6 +49,7 @@ $csrfToken = getCsrfToken();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="<?php echo $e($pageDescription); ?>">
     <meta name="csrf-token" content="<?php echo $e($csrfToken); ?>">
     <meta name="app-base" content="<?php echo $e($basePath); ?>">
     <meta name="theme-color" content="#0A0B0F">
@@ -60,7 +62,7 @@ $csrfToken = getCsrfToken();
     <link rel="icon" type="image/png" sizes="192x192" href="<?php echo $e($basePath); ?>assets/icons/icon-192.png?v=<?php echo $ver('assets/icons/icon-192.png'); ?>">
     <link rel="shortcut icon" href="<?php echo $e($basePath); ?>favicon.ico?v=<?php echo $ver('favicon.ico'); ?>">
     <link rel="apple-touch-icon" href="<?php echo $e($basePath); ?>assets/icons/apple-touch-icon.png?v=<?php echo $ver('assets/icons/apple-touch-icon.png'); ?>">
-    <link rel="manifest" href="<?php echo $e($basePath); ?>manifest.webmanifest?v=<?php echo $ver('manifest.webmanifest'); ?>">
+    <link rel="manifest" href="<?php echo $e($basePath); ?>manifest.webmanifest?v=<?php echo $ver('manifest.webmanifest'); ?>" crossorigin="use-credentials">
     <?php if (is_string($importMapJson)): ?>
     <script type="importmap"><?php echo $importMapJson; ?></script>
     <?php endif; ?>

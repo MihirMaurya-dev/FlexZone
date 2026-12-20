@@ -15,7 +15,7 @@ require_once __DIR__ . '/includes/public_header.php';
 <main>
     <section class="hero-section">
         <div class="hero-stage">
-            <img src="assets/hero/hero_athlete.jpg" alt="" class="hero-bg-photo" loading="eager">
+            <img src="assets/hero/hero_athlete.jpg" alt="" class="hero-bg-photo" loading="eager" fetchpriority="high">
             <div class="hero-scrim" aria-hidden="true"></div>
 
             <div class="hero-copy">
